@@ -552,7 +552,8 @@ export default memo(function DeskView() {
 			/>
 			<div
 				className={cn(
-					"flex h-full min-h-0 w-full flex-1 flex-col justify-between py-3.5 sm:py-5",
+					"flex h-full min-h-0 w-full flex-1 flex-col justify-between",
+					"pt-[max(0.85rem,env(safe-area-inset-top))] pb-[max(0.85rem,env(safe-area-inset-bottom))]",
 					"pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]"
 				)}
 				style={{
