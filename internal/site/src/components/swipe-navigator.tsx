@@ -57,6 +57,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 		rafId: 0,
 		lastFrame: 0,
 		initialized: false,
+		pendingIndex: null as number | null,
 	})
 
 	const gestureRef = useRef<{
@@ -79,9 +80,9 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 				if (!el) continue
 				let rel = wrapIndex(i - pos, count)
 				if (rel > count / 2) rel -= count
-				if (Math.abs(rel) <= 1.25) {
+				if (Math.abs(rel) <= 1.02) {
 					el.style.visibility = "visible"
-					el.style.pointerEvents = Math.abs(rel) < 0.08 ? "auto" : "none"
+					el.style.pointerEvents = Math.abs(rel) < 0.05 ? "auto" : "none"
 					el.style.transform = `translate3d(${rel * width}px, 0, 0)`
 				} else {
 					el.style.visibility = "hidden"
@@ -126,6 +127,11 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 					p.v = 0
 					p.rafId = 0
 					renderSlides(p.pos)
+					if (p.pendingIndex !== null) {
+						const commitIdx = p.pendingIndex
+						p.pendingIndex = null
+						onIndexChange(commitIdx)
+					}
 					return
 				}
 
@@ -244,12 +250,9 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 		if (targetPos > g.baseIndex + 1) targetPos = g.baseIndex + 1
 		if (targetPos < g.baseIndex - 1) targetPos = g.baseIndex - 1
 
-		startSpring(targetPos, velocitySlides)
-
 		const nextIdx = wrapIndex(targetPos, count)
-		if (nextIdx !== activeIndex) {
-			onIndexChange(nextIdx)
-		}
+		physRef.current.pendingIndex = nextIdx !== activeIndex ? nextIdx : null
+		startSpring(targetPos, velocitySlides)
 	}
 
 	const isClock = activeIndex === clockIndex
@@ -269,7 +272,8 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 					ref={(el) => {
 						slideRefs.current[idx] = el
 					}}
-					className="absolute inset-0 h-dvh w-screen overflow-hidden will-change-transform"
+					className="absolute inset-0 isolate h-dvh w-screen overflow-hidden bg-background will-change-transform"
+					style={{ contain: "layout paint" }}
 				>
 					{slide.content}
 				</div>
