@@ -1,13 +1,12 @@
 import { atom, computed, map, type ReadableAtom } from "nanostores"
 import type { AlertMap, ChartSync, ChartTimes, SystemRecord, UpdateInfo, UserSettings } from "@/types"
-import { pb } from "./api"
 import { Unit } from "./enums"
 
 /** Default layout width. Used as fallback when user setting is unset. */
 export const defaultLayoutWidth = 1600
 
-/** Store if user is authenticated */
-export const $authenticated = atom(pb.authStore.isValid)
+/** Store if user is authenticated (hydrated by api.ts after pb init) */
+export const $authenticated = atom(false)
 
 /** Map of system records by name */
 export const $allSystemsByName = map<Record<string, SystemRecord>>({})
@@ -49,7 +48,9 @@ export const $maxValues = atom(false)
 const logTimestampsKey = "besz-log-ts"
 
 /** Whether to show timestamps in Docker and systemd logs */
-export const $showLogTimestamps = atom<boolean>(JSON.parse(globalThis.localStorage?.getItem(logTimestampsKey) ?? "true"))
+export const $showLogTimestamps = atom<boolean>(
+	JSON.parse(globalThis.localStorage?.getItem(logTimestampsKey) ?? "true")
+)
 
 export function toggleLogTimestamps() {
 	const next = !$showLogTimestamps.get()
@@ -71,7 +72,7 @@ export function toggleLogTimestamps() {
 /** User settings */
 export const $userSettings = map<UserSettings>({
 	chartTime: defaultChartTime,
-	emails: [pb.authStore.record?.email || ""],
+	emails: [""],
 	unitNet: Unit.Bytes,
 	unitTemp: Unit.Celsius,
 })

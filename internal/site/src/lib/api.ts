@@ -4,11 +4,24 @@ import { basePath } from "@/components/router"
 import { toast } from "@/components/ui/use-toast"
 import { dynamicActivate, getLocale } from "@/lib/i18n"
 import type { ChartTimes, UserSettings } from "@/types"
-import { $alerts, $allSystemsById, $allSystemsByName, $userSettings, hydrateUserSettings } from "./stores"
+import {
+	$alerts,
+	$allSystemsById,
+	$allSystemsByName,
+	$authenticated,
+	$userSettings,
+	hydrateUserSettings,
+} from "./stores"
 import { chartTimeData, debounce } from "./utils"
 
 /** PocketBase JS Client */
 export const pb = new PocketBase(basePath)
+
+// Hydrate stores from persisted PocketBase authStore without a circular import
+$authenticated.set(pb.authStore.isValid)
+if (pb.authStore.record?.email) {
+	$userSettings.setKey("emails", [pb.authStore.record.email])
+}
 
 export const isAdmin = () => pb.authStore.record?.role === "admin"
 export const isReadOnlyUser = () => pb.authStore.record?.role === "readonly"
