@@ -131,6 +131,35 @@ const Layout = () => {
 		tryAutoAuth()
 	}, [authenticated, tryAutoAuth])
 
+	// Auto-reload iOS PWA whenever a newer build is served by the hub
+	useEffect(() => {
+		const getEntryScript = (docText: string) => docText.match(/\/assets\/index-[^"']+\.js/)?.[0]
+		const currentScript = Array.from(document.querySelectorAll("script[src]"))
+			.map((el) => el.getAttribute("src") || "")
+			.find((src) => src.includes("/assets/index-"))
+		if (!currentScript) return
+
+		const checkUpdate = () => {
+			if (document.visibilityState !== "visible") return
+			fetch(`${window.location.origin}/?_v=${Date.now()}`, { cache: "no-store" })
+				.then((r) => (r.ok ? r.text() : ""))
+				.then((html) => {
+					const latest = getEntryScript(html)
+					if (latest && !currentScript.endsWith(latest)) {
+						window.location.reload()
+					}
+				})
+				.catch(() => {})
+		}
+
+		const id = window.setInterval(checkUpdate, 45_000)
+		document.addEventListener("visibilitychange", checkUpdate)
+		return () => {
+			window.clearInterval(id)
+			document.removeEventListener("visibilitychange", checkUpdate)
+		}
+	}, [])
+
 	return (
 		<DirectionProvider dir={direction}>
 			{!authenticated ? (
@@ -149,7 +178,7 @@ const Layout = () => {
 					adminPane={
 						<div
 							style={{ "--container": `${layoutWidth ?? defaultLayoutWidth}px` } as React.CSSProperties}
-							className="pb-6 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+							className="min-h-dvh bg-background pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
 						>
 							<div className="container">
 								<Navbar />

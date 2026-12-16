@@ -37,6 +37,9 @@ func (h *Hub) startServer(se *core.ServeEvent) error {
 			e.Response.Header().Del("X-Frame-Options")
 			e.Response.Header().Set("Content-Security-Policy", csp)
 		}
+		// Prevent iOS PWA from caching stale index.html across rebuilds
+		e.Response.Header().Set("Cache-Control", "no-store, no-cache, must-revalidate")
+		e.Response.Header().Set("Pragma", "no-cache")
 		// still serve the app for unknown paths (it renders a 404 page),
 		// but with a 404 status so scanners and fail2ban see the miss
 		status := http.StatusOK
