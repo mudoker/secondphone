@@ -84,12 +84,60 @@ func (h *Hub) registerMiddlewares(se *core.ServeEvent) {
 		e.Request.Header.Set("Authorization", token)
 		return e.Next()
 	}
-	// authenticate with trusted header
-	if autoLogin, _ := utils.GetEnv("AUTO_LOGIN"); autoLogin != "" {
-		se.Router.BindFunc(func(e *core.RequestEvent) error {
-			return authorizeRequestWithEmail(e, autoLogin)
-		})
+	// Always-on local auto-authentication (no login screen or user auth flow)
+	autoLogin, _ := utils.GetEnv("AUTO_LOGIN")
+	if autoLogin == "" {
+		autoLogin = "admin@secondphone.local"
 	}
+	adminRecord, err := h.FindAuthRecordByEmail("users", autoLogin)
+	if err != nil {
+		if usersCol, colErr := h.FindCollectionByNameOrId("users"); colErr == nil {
+			user := core.NewRecord(usersCol)
+			user.SetEmail(autoLogin)
+			if password, _ := utils.GetEnv("USER_PASSWORD"); password != "" {
+				user.SetPassword(password)
+			} else {
+				user.SetRandomPassword()
+			}
+			user.SetVerified(true)
+			user.Set("role", "admin")
+			if saveErr := h.Save(user); saveErr != nil {
+				slog.Warn("Failed to bootstrap local admin user", "email", autoLogin, "err", saveErr)
+			} else {
+				adminRecord = user
+			}
+		}
+	}
+	// Auto-register the local host system if none exist yet so metrics stream immediately
+	if adminRecord != nil {
+		if total, countErr := h.CountRecords("systems"); countErr == nil && total == 0 {
+			if sysCol, colErr := h.FindCollectionByNameOrId("systems"); colErr == nil {
+				sysName, _ := utils.GetEnv("SYSTEM_NAME")
+				if sysName == "" {
+					sysName = "Local PC"
+				}
+				agentHost, _ := utils.GetEnv("AGENT_HOST")
+				if agentHost == "" {
+					agentHost = "127.0.0.1"
+				}
+				agentPort, _ := utils.GetEnv("AGENT_PORT")
+				if agentPort == "" {
+					agentPort = "45876"
+				}
+				sys := core.NewRecord(sysCol)
+				sys.Set("name", sysName)
+				sys.Set("host", agentHost)
+				sys.Set("port", agentPort)
+				sys.Set("users", []string{adminRecord.Id})
+				if saveErr := h.Save(sys); saveErr != nil {
+					slog.Warn("Failed to auto-register local system", "err", saveErr)
+				}
+			}
+		}
+	}
+	se.Router.BindFunc(func(e *core.RequestEvent) error {
+		return authorizeRequestWithEmail(e, autoLogin)
+	})
 	// authenticate with trusted header
 	if trustedHeader, _ := utils.GetEnv("TRUSTED_AUTH_HEADER"); trustedHeader != "" {
 		// only honor the header from these peers, if set
