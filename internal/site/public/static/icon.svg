@@ -1,15 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <defs>
-    <linearGradient id="sp-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#0b1220"/>
-      <stop offset="100%" stop-color="#04070d"/>
-    </linearGradient>
-    <linearGradient id="sp-accent" x1="14" y1="14" x2="50" y2="50" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#34d399"/>
-    </linearGradient>
-  </defs>
-  <rect width="64" height="64" rx="16" fill="url(#sp-bg)"/>
-  <rect x="1.5" y="1.5" width="61" height="61" rx="14.5" stroke="url(#sp-accent)" stroke-opacity="0.35" stroke-width="2"/>
-  <path d="M24 16H16V24M16 16L26 26M40 16H48V24M48 16L38 26M24 48H16V40M16 48L26 38M40 48H48V40M48 48L38 38" stroke="url(#sp-accent)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="64" height="64" rx="16" fill="#070708"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="14.75" stroke="#F5F4F0" stroke-opacity="0.14" stroke-width="1.5"/>
+  <path d="M24 17H17V24M17 17L26 26M40 17H47V24M47 17L38 26M24 47H17V40M17 47L26 38M40 47H47V40M47 47L38 38" stroke="#F5F4F0" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>
