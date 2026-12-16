@@ -447,6 +447,8 @@ export default memo(function DeskView() {
 		setViewMonth(m)
 	}
 
+	const lastDayTapRef = useRef<{ key: string; time: number } | null>(null)
+
 	const jumpToday = () => {
 		setMonthDir(null)
 		setViewYear(liveToday.year)
@@ -493,6 +495,7 @@ export default memo(function DeskView() {
 	}
 
 	const selectedKey = toDateKey(selectedDate)
+	const isViewingToday = viewYear === liveToday.year && viewMonth === liveToday.month && selectedKey === liveTodayKey
 	const selectedNotes = notes[selectedKey] ?? []
 	const selectedDateLabel = useMemo(
 		() =>
@@ -789,22 +792,38 @@ export default memo(function DeskView() {
 							<button
 								type="button"
 								onClick={jumpToday}
-								className="desk-btn text-left text-xs font-medium tracking-[0.14em] uppercase opacity-80 sm:text-sm"
+								className="desk-btn text-left text-xs font-medium tracking-[0.14em] uppercase opacity-80 sm:text-sm touch-manipulation"
 							>
 								{monthLabel}
 							</button>
-							<div className="flex items-center gap-1 opacity-55">
-								<button
-									type="button"
-									onClick={() => stepMonth(-1)}
-									aria-label="Previous month"
-									className="desk-btn p-1"
-								>
-									<ChevronLeftIcon className="h-3.5 w-3.5" />
-								</button>
-								<button type="button" onClick={() => stepMonth(1)} aria-label="Next month" className="desk-btn p-1">
-									<ChevronRightIcon className="h-3.5 w-3.5" />
-								</button>
+							<div className="flex items-center gap-1.5">
+								{!isViewingToday && (
+									<button
+										type="button"
+										onClick={jumpToday}
+										className="desk-btn rounded-full border border-white/[0.14] bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] text-[#d8c39e] touch-manipulation active:scale-95"
+									>
+										Today
+									</button>
+								)}
+								<div className="flex items-center gap-0.5 opacity-60">
+									<button
+										type="button"
+										onClick={() => stepMonth(-1)}
+										aria-label="Previous month"
+										className="desk-btn p-1 touch-manipulation"
+									>
+										<ChevronLeftIcon className="h-3.5 w-3.5" />
+									</button>
+									<button
+										type="button"
+										onClick={() => stepMonth(1)}
+										aria-label="Next month"
+										className="desk-btn p-1 touch-manipulation"
+									>
+										<ChevronRightIcon className="h-3.5 w-3.5" />
+									</button>
+								</div>
 							</div>
 						</div>
 
@@ -840,6 +859,8 @@ export default memo(function DeskView() {
 										key={key}
 										type="button"
 										onClick={() => {
+											const nowMs = performance.now()
+											const last = lastDayTapRef.current
 											setSelectedDate(date)
 											if (!inMonth) {
 												setMonthDir(
@@ -848,13 +869,15 @@ export default memo(function DeskView() {
 												setViewYear(date.year)
 												setViewMonth(date.month)
 											}
-										}}
-										onDoubleClick={() => {
-											setSelectedDate(date)
-											setNotesOpen(true)
+											if (last && last.key === key && nowMs - last.time < 340) {
+												lastDayTapRef.current = null
+												setNotesOpen(true)
+											} else {
+												lastDayTapRef.current = { key, time: nowMs }
+											}
 										}}
 										className={cn(
-											"desk-btn relative flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-normal tabular-nums sm:h-7 sm:w-7 sm:text-xs",
+											"desk-btn relative flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-normal tabular-nums touch-manipulation sm:h-7 sm:w-7 sm:text-xs",
 											!inMonth && "opacity-20",
 											isToday
 												? "font-semibold text-black"
