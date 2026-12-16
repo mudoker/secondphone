@@ -14,7 +14,7 @@ import {
 	XIcon,
 } from "lucide-react"
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { $router, navigate } from "@/components/router"
+import { $router, navigate, prependBasePath } from "@/components/router"
 import { Unit } from "@/lib/enums"
 import { $alerts, $systems, $userSettings } from "@/lib/stores"
 import { cn } from "@/lib/utils"
@@ -136,31 +136,101 @@ function useSmartClock(showSeconds: boolean): Date {
 	return now
 }
 
-/** Silent Screen Wake Lock API hook (active over HTTPS/secure contexts) */
-function useWakeLock() {
+/**
+ * Hybrid Keep-Awake hook for iOS Safari (works on BOTH HTTPS and plain LAN HTTP):
+ * - Uses native Screen Wake Lock API when in a secure context (HTTPS).
+ * - Falls back to a tiny 1.6KB muted 1fps playsInline video loop on plain HTTP
+ *   (armed on the first user tap, satisfying iOS Safari's gesture policy).
+ */
+function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoElement | null> } {
 	const sentinelRef = useRef<WakeLockSentinel | null>(null)
+	const videoRef = useRef<HTMLVideoElement | null>(null)
+	const [awake, setAwake] = useState(false)
+
 	useEffect(() => {
-		if (typeof navigator === "undefined" || !("wakeLock" in navigator)) return
-		const acquire = async () => {
-			if (document.visibilityState !== "visible") return
-			try {
-				if (sentinelRef.current && !sentinelRef.current.released) return
-				sentinelRef.current = await navigator.wakeLock.request("screen")
-			} catch {
-				// ignore unsupported / non-secure context
+		let active = true
+
+		const tryWake = async () => {
+			if (!active || document.visibilityState !== "visible") return
+			// 1. Try native Screen Wake Lock API (HTTPS / localhost)
+			if ("wakeLock" in navigator) {
+				try {
+					if (!sentinelRef.current || sentinelRef.current.released) {
+						const sentinel = await navigator.wakeLock.request("screen")
+						sentinelRef.current = sentinel
+						sentinel.addEventListener("release", () => {
+							if (sentinelRef.current === sentinel) sentinelRef.current = null
+						})
+					}
+					if (active) setAwake(true)
+					return
+				} catch {
+					// Fall through to iOS HTTP video keep-awake
+				}
+			}
+			// 2. Fallback: play tiny 1fps muted black video loop (works on iOS Safari over plain HTTP)
+			const video = videoRef.current
+			if (video) {
+				try {
+					await video.play()
+					if (active) setAwake(true)
+				} catch {
+					if (active) setAwake(false)
+				}
 			}
 		}
-		acquire()
-		const onVis = () => {
-			if (document.visibilityState === "visible") acquire()
+
+		tryWake()
+
+		const onInteract = () => {
+			tryWake()
 		}
+		const onVis = () => {
+			if (document.visibilityState === "visible") tryWake()
+		}
+		document.addEventListener("pointerdown", onInteract, { passive: true })
+		document.addEventListener("touchstart", onInteract, { passive: true })
 		document.addEventListener("visibilitychange", onVis)
 		return () => {
+			active = false
+			document.removeEventListener("pointerdown", onInteract)
+			document.removeEventListener("touchstart", onInteract)
 			document.removeEventListener("visibilitychange", onVis)
 			sentinelRef.current?.release().catch(() => {})
 			sentinelRef.current = null
+			videoRef.current?.pause()
 		}
 	}, [])
+
+	return { awake, videoRef }
+}
+
+/** Auto-dims into True Always-On Display mode after 60s of inactivity; any touch wakes instantly */
+function useIdleDim(disabled: boolean, timeoutMs = 60_000): boolean {
+	const [dimmed, setDimmed] = useState(false)
+
+	useEffect(() => {
+		if (disabled) {
+			setDimmed(false)
+			return
+		}
+		let timerId: number | undefined
+		const reset = () => {
+			setDimmed(false)
+			window.clearTimeout(timerId)
+			timerId = window.setTimeout(() => setDimmed(true), timeoutMs)
+		}
+		reset()
+		window.addEventListener("pointerdown", reset, { passive: true })
+		window.addEventListener("keydown", reset, { passive: true })
+		return () => {
+			window.clearTimeout(timerId)
+			window.removeEventListener("pointerdown", reset)
+			window.removeEventListener("keydown", reset)
+		}
+	}, [disabled, timeoutMs])
+
+	return dimmed
 }
 
 /** Subtle OLED burn-in protection: GPU-composited +/-2px shift every 3 minutes */
@@ -255,7 +325,8 @@ export default memo(function DeskView() {
 		locked: "x" | "y" | null
 	} | null>(null)
 
-	useWakeLock()
+	const { awake, videoRef } = useKeepAwake()
+	const isDimmed = useIdleDim(notesOpen, 60_000)
 	const [shiftX, shiftY] = useOledPixelShift()
 
 	useEffect(() => {
@@ -270,7 +341,7 @@ export default memo(function DeskView() {
 	}, [])
 
 	const night = prefs.nightMode
-	const effectiveShowSeconds = prefs.showSeconds && !night
+	const effectiveShowSeconds = prefs.showSeconds && !night && !isDimmed
 	const now = useSmartClock(effectiveShowSeconds)
 
 	const updatePref = useCallback(<K extends keyof DeskPrefs>(key: K, value: DeskPrefs[K]) => {
@@ -468,24 +539,50 @@ export default memo(function DeskView() {
 			className="desk-surface relative flex flex-col justify-between overflow-x-hidden overflow-y-auto landscape:overflow-hidden"
 			data-night={night ? "true" : "false"}
 		>
+			{/* Hidden 1fps muted video loop for iOS Safari keep-awake over LAN HTTP */}
+			<video
+				ref={videoRef}
+				src={prependBasePath("/static/wake.mp4")}
+				muted
+				loop
+				playsInline
+				preload="auto"
+				tabIndex={-1}
+				className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+			/>
 			<div
 				className={cn(
 					"flex h-full min-h-0 w-full flex-1 flex-col justify-between py-3.5 sm:py-5",
-					"pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]",
-					night && "opacity-75"
+					"pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]"
 				)}
 				style={{
 					transform: `translate3d(${shiftX}px, ${shiftY}px, 0)`,
-					transition: "transform 1.2s ease-in-out, opacity 350ms ease",
+					opacity: isDimmed ? 0.36 : night ? 0.78 : 1,
+					transition: isDimmed
+						? "transform 1.2s ease-in-out, opacity 900ms ease"
+						: "transform 1.2s ease-in-out, opacity 240ms cubic-bezier(0.23, 1, 0.32, 1)",
 				}}
 			>
-				{/* Whisper-quiet luxury top bar — no pill clutter, no rainbow dots */}
-				<header className="desk-stagger-1 flex shrink-0 items-center justify-between gap-4">
+				{/* Whisper-quiet luxury top bar — fades out completely in dimmed AOD mode */}
+				<header
+					className={cn(
+						"desk-stagger-1 flex shrink-0 items-center justify-between gap-4 transition-opacity duration-500",
+						isDimmed && "pointer-events-none opacity-0"
+					)}
+				>
 					<div className="flex items-center gap-3">
 						<span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.18em] uppercase opacity-55">
 							<ExpandIcon className="h-3.5 w-3.5 stroke-[1.75]" />
 							<span>Second Phone</span>
 						</span>
+						{!awake && (
+							<span
+								className="text-[10px] font-medium uppercase tracking-[0.16em]"
+								style={{ color: "var(--desk-accent)" }}
+							>
+								· Tap once for AOD
+							</span>
+						)}
 						{isOffline && (
 							<span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.16em] opacity-60">
 								<WifiOffIcon className="h-3 w-3" />
