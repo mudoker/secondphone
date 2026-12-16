@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils"
 type LogsDisplayProps = {
 	logsDisplay: string
 	containerRef: RefObject<HTMLDivElement | null>
+	className?: string
 }
 
 // Timestamp visibility is a single persisted preference shared by all log views.
@@ -34,7 +35,7 @@ export function LogsTimestampToggle({
 }
 
 // Shared by Docker and systemd service sheets so logs behave identically.
-export function LogsDisplay({ logsDisplay, containerRef }: LogsDisplayProps) {
+export function LogsDisplay({ logsDisplay, containerRef, className }: LogsDisplayProps) {
 	const showTimestamps = useStore($showLogTimestamps)
 	return (
 		<div
@@ -42,7 +43,8 @@ export function LogsDisplay({ logsDisplay, containerRef }: LogsDisplayProps) {
 			className={cn(
 				"max-h-[calc(50dvh-10rem)] w-full overflow-auto p-3 rounded-md bg-gh-dark text-white text-sm",
 				!showTimestamps && "[&_.log-timestamp]:hidden",
-				!logsDisplay && ["animate-pulse", "h-full"]
+				!logsDisplay && ["animate-pulse", "h-full"],
+				className
 			)}
 		>
 			<HighlightedHtml html={logsDisplay} />

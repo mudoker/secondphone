@@ -395,56 +395,61 @@ function ContainerSheet({
 				<HighlightedHtml html={infoDisplay} />
 			</FullscreenContentDialog>
 			<Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-				<SheetContent className="w-full sm:max-w-220 p-2">
-					<SheetHeader>
-						<SheetTitle>{container.name}</SheetTitle>
-						<SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+				<SheetContent className="w-full sm:max-w-4xl">
+					<SheetHeader className="p-0 pr-12 shrink-0">
+						<SheetTitle className="text-base font-medium tracking-tight">{container.name}</SheetTitle>
+						<SheetDescription className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
 							<Link className="hover:underline" href={getPagePath($router, "system", { id: container.system })}>
 								{$allSystemsById.get()[container.system]?.name ?? ""}
 							</Link>
-							<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
-							{container.status}
-							<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
-							{container.image}
-							<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
-							{container.id}
-							{/* {container.ports && (
-								<>
-									<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
-									{container.ports}
-								</>
-							)} */}
-							{/* <Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-70" />
-							{ContainerHealthLabels[container.health as ContainerHealth]} */}
+							<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-50" />
+							<span>{container.status}</span>
+							<Separator orientation="vertical" className="h-2.5 bg-muted-foreground opacity-50" />
+							<span className="truncate max-w-[14rem]">{container.image}</span>
 						</SheetDescription>
 					</SheetHeader>
-					<div className="px-3 pb-3 -mt-4 flex flex-col gap-3 h-full items-start">
-						<div className="flex items-center w-full">
-							<h3>{t`Logs`}</h3>
-							<LogsTimestampToggle className="ms-auto" />
-							<IconButton label={t`Refresh`} onClick={refreshLogs} disabled={isRefreshingLogs}>
-								<RefreshCwIcon
-									className={`size-4 transition-transform duration-300 ${isRefreshingLogs ? "animate-spin" : ""}`}
+					<div className="grid min-h-0 flex-1 grid-cols-1 gap-3 landscape:grid-cols-2 md:grid-cols-2">
+						<div className="flex min-h-0 flex-col gap-1.5">
+							<div className="flex shrink-0 items-center justify-between">
+								<h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">{t`Logs`}</h3>
+								<div className="flex items-center gap-0.5">
+									<LogsTimestampToggle />
+									<IconButton label={t`Refresh`} onClick={refreshLogs} disabled={isRefreshingLogs}>
+										<RefreshCwIcon
+											className={`size-3.5 transition-transform duration-300 ${isRefreshingLogs ? "animate-spin" : ""}`}
+										/>
+									</IconButton>
+									<IconButton label={t`Fullscreen`} onClick={() => setLogsFullscreenOpen(true)}>
+										<MaximizeIcon className="size-3.5" />
+									</IconButton>
+								</div>
+							</div>
+							<div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-border/70 bg-[#08080a]">
+								<LogsDisplay
+									logsDisplay={logsDisplay}
+									containerRef={logsContainerRef}
+									className="max-h-none h-full border-0 bg-transparent text-xs"
 								/>
-							</IconButton>
-							<IconButton label={t`Fullscreen`} onClick={() => setLogsFullscreenOpen(true)}>
-								<MaximizeIcon className="size-4" />
-							</IconButton>
+							</div>
 						</div>
-						<LogsDisplay logsDisplay={logsDisplay} containerRef={logsContainerRef} />
-						<div className="flex items-center w-full">
-							<h3>{t`Detail`}</h3>
-							<IconButton label={t`Fullscreen`} onClick={() => setInfoFullscreenOpen(true)} className="ms-auto">
-								<MaximizeIcon className="size-4" />
-							</IconButton>
-						</div>
-						<div
-							className={cn(
-								"grow h-[calc(50dvh-4rem)] w-full overflow-auto p-3 rounded-md bg-gh-dark text-white text-sm",
-								!infoDisplay && "animate-pulse"
-							)}
-						>
-							<HighlightedHtml html={infoDisplay} />
+
+						<div className="flex min-h-0 flex-col gap-1.5">
+							<div className="flex shrink-0 items-center justify-between">
+								<h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
+									{t`Detail`}
+								</h3>
+								<IconButton label={t`Fullscreen`} onClick={() => setInfoFullscreenOpen(true)}>
+									<MaximizeIcon className="size-3.5" />
+								</IconButton>
+							</div>
+							<div
+								className={cn(
+									"min-h-0 flex-1 w-full overflow-auto rounded-xl border border-border/70 bg-[#08080a] p-3 text-xs text-foreground",
+									!infoDisplay && "animate-pulse"
+								)}
+							>
+								<HighlightedHtml html={infoDisplay} />
+							</div>
 						</div>
 					</div>
 				</SheetContent>
