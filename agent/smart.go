@@ -79,6 +79,7 @@ type smartResult struct {
 }
 
 var errNoValidSmartData = fmt.Errorf("no valid SMART data found") // Error for missing data
+var errPermissionDenied = fmt.Errorf("permission denied")          // Error when smartctl lacks device access
 
 const smartScanInterval = 30 * time.Minute
 
@@ -106,7 +107,9 @@ func (sm *SmartManager) Refresh(forceScan bool) (bool, error) {
 				last[target.key] = prev
 			}
 			complete = false
-			if !errors.Is(err, errStandby) {
+			if errors.Is(err, errPermissionDenied) {
+				slog.Debug("smartctl lacks device permission", "device", target.name)
+			} else if !errors.Is(err, errStandby) {
 				slog.Info("smartctl failed", "device", target.name, "err", err)
 				collectErr = err
 			}
@@ -488,7 +491,18 @@ func (sm *SmartManager) runSmartctl(timeout time.Duration, args ...string) ([]by
 	// smartctl reports device problems through its exit status bitmask while
 	// still printing JSON, so a non-zero exit is not an error here.
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && ctx.Err() == nil {
-		return output, exitErr.ExitCode(), nil
+		exitCode := exitErr.ExitCode()
+		if exitCode == 2 && bytes.Contains(bytes.ToLower(output), []byte("permission denied")) {
+			// Retry via non-interactive sudo if configured for passwordless smartctl
+			sudoArgs := append([]string{"-n", sm.smartctlPath}, args...)
+			if sudoOut, sudoErr := exec.CommandContext(ctx, "sudo", sudoArgs...).Output(); sudoErr == nil {
+				return sudoOut, 0, nil
+			} else if sudoExit, ok := errors.AsType[*exec.ExitError](sudoErr); ok && ctx.Err() == nil && len(sudoOut) > 0 && !bytes.Contains(bytes.ToLower(sudoOut), []byte("permission denied")) {
+				return sudoOut, sudoExit.ExitCode(), nil
+			}
+			return nil, exitCode, errPermissionDenied
+		}
+		return output, exitCode, nil
 	}
 	return output, 0, err
 }

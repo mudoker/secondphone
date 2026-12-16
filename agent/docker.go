@@ -306,14 +306,22 @@ func calculateMemoryUsage(apiStats *container.ApiStats, isWindows bool) (uint64,
 		return apiStats.MemoryStats.PrivateWorkingSet, nil
 	}
 
+	usage := apiStats.MemoryStats.Usage
+	if usage == 0 {
+		return 0, nil
+	}
+
 	memCache := apiStats.MemoryStats.Stats.InactiveFile
 	if memCache == 0 {
 		memCache = apiStats.MemoryStats.Stats.Cache
 	}
+	if memCache >= usage {
+		return 0, nil
+	}
 
-	usedDelta := apiStats.MemoryStats.Usage - memCache
-	if usedDelta <= 0 || usedDelta > maxMemoryUsage {
-		return 0, fmt.Errorf("bad memory stats")
+	usedDelta := usage - memCache
+	if usedDelta > maxMemoryUsage {
+		return 0, nil
 	}
 
 	return usedDelta, nil
