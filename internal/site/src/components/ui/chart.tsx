@@ -220,14 +220,32 @@ const ChartTooltipContent = React.forwardRef<
 			const value = !labelKey && typeof label === "string" ? label : itemConfig?.label
 
 			if (labelFormatter) {
-				return <div className={cn("font-medium", labelClassName)}>{labelFormatter(value, payload)}</div>
+				return (
+					<div
+						className={cn(
+							"text-[10px] font-medium tracking-[0.06em] uppercase text-muted-foreground pb-1 border-b border-white/[0.06]",
+							labelClassName
+						)}
+					>
+						{labelFormatter(value, payload)}
+					</div>
+				)
 			}
 
 			if (!value) {
 				return null
 			}
 
-			return <div className={cn("font-medium", labelClassName)}>{value}</div>
+			return (
+				<div
+					className={cn(
+						"text-[10px] font-medium tracking-[0.06em] uppercase text-muted-foreground pb-1 border-b border-white/[0.06]",
+						labelClassName
+					)}
+				>
+					{value}
+				</div>
+			)
 		}, [label, labelFormatter, payload, hideLabel, labelClassName, config, labelKey])
 
 		if (!active || !payload?.length) {
@@ -246,7 +264,7 @@ const ChartTooltipContent = React.forwardRef<
 			<div
 				ref={ref}
 				className={cn(
-					"grid min-w-28 items-start gap-1.5 rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
+					"grid min-w-32 items-start gap-1.5 rounded-xl border border-white/[0.12] bg-[#0a0a0d]/95 px-3 py-2 text-[11px] tabular-nums backdrop-blur-xl shadow-[0_16px_40px_-10px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,255,255,0.06)]",
 					className
 				)}
 			>
