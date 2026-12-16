@@ -172,11 +172,11 @@ export default function SystemsTable() {
 		return (
 			<CardHeader className="p-0 mb-3 sm:mb-4">
 				<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
-					<div className="px-2 sm:px-1">
-						<CardTitle className="mb-2">
+					<div className="px-1">
+						<CardTitle className="text-lg sm:text-xl">
 							<Trans>All Systems</Trans>
 						</CardTitle>
-						<CardDescription className="flex">
+						<CardDescription className="hidden md:flex mt-1">
 							<Trans>Click on a system to view more information.</Trans>
 						</CardDescription>
 					</div>
@@ -231,19 +231,36 @@ export default function SystemsTable() {
 	])
 
 	return (
-		<Card className="w-full px-3 py-5 sm:py-6 sm:px-6">
+		<Card className="w-full px-3 py-3.5 sm:py-5 sm:px-5">
 			{CardHead}
 			{viewMode === "table" ? (
 				// table layout
-				<div className="rounded-md">
+				<div className="rounded-xl">
 					<AllSystemsTable table={table} rows={rows} colLength={visibleColumns.length} isLoading={!systemsLoaded} />
 				</div>
 			) : (
-				// grid layout
-				<div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+				// adaptive grid layout — no half-width orphan card when 1 system is connected
+				<div
+					className={cn(
+						"grid gap-3 sm:gap-4",
+						rows?.length === 1
+							? "grid-cols-1"
+							: rows?.length === 2
+								? "grid-cols-1 sm:grid-cols-2"
+								: "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+					)}
+				>
 					{rows?.length ? (
 						rows.map((row) => {
-							return <SystemCard key={row.original.id} row={row} table={table} colLength={visibleColumns.length} />
+							return (
+								<SystemCard
+									key={row.original.id}
+									row={row}
+									table={table}
+									colLength={visibleColumns.length}
+									wide={rows.length === 1}
+								/>
+							)
 						})
 					) : (
 						<div className="col-span-full text-center py-8">
@@ -350,7 +367,17 @@ const SystemTableRow = memo(
 )
 
 const SystemCard = memo(
-	({ row, table, colLength }: { row: Row<SystemRecord>; table: TableType<SystemRecord>; colLength: number }) => {
+	({
+		row,
+		table,
+		colLength,
+		wide = false,
+	}: {
+		row: Row<SystemRecord>
+		table: TableType<SystemRecord>
+		colLength: number
+		wide?: boolean
+	}) => {
 		const system = row.original
 		const { t } = useLingui()
 
@@ -366,7 +393,7 @@ const SystemCard = memo(
 						}
 					)}
 				>
-					<CardHeader className="py-1 ps-4 pe-2 bg-muted/30 border-b border-border/60">
+					<CardHeader className="py-1.5 ps-4 pe-2 bg-muted/30 border-b border-border/60 rounded-t-2xl">
 						<div className="flex items-center gap-1 w-full overflow-hidden">
 							<h3 className="text-primary/90 min-w-0 flex-1 gap-2.5 font-semibold">
 								<div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -382,32 +409,31 @@ const SystemCard = memo(
 							)}
 						</div>
 					</CardHeader>
-					<CardContent className="text-sm px-5 pt-3.5 pb-4">
-						<div
-							className="grid gap-2.5"
-							style={{ gridTemplateColumns: "24px minmax(80px, max-content) minmax(0, 1fr)" }}
-						>
+					<CardContent className="text-sm px-4 py-3">
+						<div className={cn("grid gap-y-2.5 gap-x-6", wide ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1")}>
 							{table.getAllColumns().map((column) => {
 								if (!column.getIsVisible() || column.id === "system" || column.id === "actions") return null
 								const cell = row.getAllCells().find((cell) => cell.column.id === column.id)
 								if (!cell) return null
 								const Icon = column.columnDef.meta?.Icon
 								return (
-									<>
-										<div key={`${column.id}-icon`} className="flex items-center">
+									<div
+										key={column.id}
+										className="grid items-center gap-2"
+										style={{ gridTemplateColumns: "18px minmax(72px, max-content) minmax(0, 1fr)" }}
+									>
+										<div className="flex items-center">
 											{column.id === "lastSeen" ? (
 												<EyeIcon className="size-4 text-muted-foreground" />
 											) : (
 												Icon && <Icon className="size-4 text-muted-foreground" />
 											)}
 										</div>
-										<div key={`${column.id}-label`} className="flex items-center text-muted-foreground pr-3">
-											{getColumnLabel(column)}:
-										</div>
-										<div key={`${column.id}-value`} className="flex items-center min-w-0">
+										<div className="flex items-center text-muted-foreground pr-2">{getColumnLabel(column)}:</div>
+										<div className="flex items-center min-w-0">
 											{flexRender(cell.column.columnDef.cell, cell.getContext())}
 										</div>
-									</>
+									</div>
 								)
 							})}
 						</div>
@@ -420,6 +446,6 @@ const SystemCard = memo(
 					</Link>
 				</Card>
 			)
-		}, [system, colLength, t])
+		}, [system, colLength, wide, t])
 	}
 )
