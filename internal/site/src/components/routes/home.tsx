@@ -12,7 +12,7 @@ import {
 	NetworkIcon,
 	ThermometerIcon,
 } from "lucide-react"
-import { memo, useEffect, useState } from "react"
+import { memo, useEffect, useId, useRef, useState } from "react"
 import { $router, navigate } from "@/components/router"
 import { SystemStatus, Unit } from "@/lib/enums"
 import { $systems, $systemsLoaded, $userSettings } from "@/lib/stores"
@@ -30,19 +30,67 @@ function getBarColor(pct: number): string {
 	return "rgba(245, 244, 240, 0.78)" // warm ivory default
 }
 
+const SPARK_POINTS = 24
+
+const MiniSparkline = memo(function MiniSparkline({ samples, color }: { samples: number[]; color: string }) {
+	const gradId = useId()
+	const pts = samples.length >= 2 ? samples : [samples[0] ?? 0, samples[0] ?? 0]
+	const w = 72
+	const h = 28
+	const padY = 3
+	const maxVal = Math.max(100, ...pts)
+	const stepX = w / (pts.length - 1)
+
+	const coords = pts.map((v, i) => {
+		const x = i * stepX
+		const clamped = Math.max(0, Math.min(maxVal, v))
+		const y = h - padY - (clamped / maxVal) * (h - padY * 2)
+		return [x, y] as const
+	})
+
+	const linePath = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
+	const areaPath = `${linePath} L${w},${h} L0,${h} Z`
+	const [lastX, lastY] = coords[coords.length - 1]
+
+	return (
+		<svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-16 shrink-0 overflow-visible sm:h-8 sm:w-20" aria-hidden="true">
+			<defs>
+				<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0%" stopColor={color} stopOpacity="0.22" />
+					<stop offset="100%" stopColor={color} stopOpacity="0" />
+				</linearGradient>
+			</defs>
+			<path d={areaPath} fill={`url(#${gradId})`} />
+			<path
+				d={linePath}
+				fill="none"
+				stroke={color}
+				strokeWidth="1.4"
+				strokeLinecap="round"
+				strokeLinejoin="round"
+				vectorEffect="non-scaling-stroke"
+			/>
+			<circle cx={lastX} cy={lastY} r="2" fill={color} />
+		</svg>
+	)
+})
+
 const PrimaryMetricTile = memo(function PrimaryMetricTile({
 	label,
 	value,
+	samples,
 	icon: Icon,
 	subtext,
 }: {
 	label: string
 	value: number
+	samples: number[]
 	icon: React.ElementType
 	subtext?: string
 }) {
 	const pct = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0))
 	const display = pct >= 10 || pct === 0 ? `${Math.round(pct)}` : pct.toFixed(1)
+	const barColor = getBarColor(pct)
 
 	return (
 		<div className="flex min-h-0 flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#070709] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-4">
@@ -51,9 +99,12 @@ const PrimaryMetricTile = memo(function PrimaryMetricTile({
 				<Icon className="size-3.5 text-muted-foreground/45" />
 			</div>
 
-			<div className="my-2 flex items-baseline gap-1 tabular-nums">
-				<span className="text-3xl font-light tracking-[-0.04em] text-[#f5f4f0] sm:text-4xl">{display}</span>
-				<span className="text-xs font-normal text-muted-foreground/60">%</span>
+			<div className="my-2 flex items-end justify-between gap-2">
+				<div className="flex items-baseline gap-1 tabular-nums">
+					<span className="text-3xl font-light tracking-[-0.04em] text-[#f5f4f0] sm:text-4xl">{display}</span>
+					<span className="text-xs font-normal text-muted-foreground/60">%</span>
+				</div>
+				<MiniSparkline samples={samples} color={barColor} />
 			</div>
 
 			<div className="space-y-1.5">
@@ -62,7 +113,7 @@ const PrimaryMetricTile = memo(function PrimaryMetricTile({
 						className="h-full rounded-full transition-[width,background-color] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
 						style={{
 							width: `${Math.max(2, pct)}%`,
-							backgroundColor: getBarColor(pct),
+							backgroundColor: barColor,
 						}}
 					/>
 				</div>
@@ -121,6 +172,41 @@ export default memo(function Home() {
 	}, [t])
 
 	const activeSystem = systems.find((s) => s.id === selectedId) ?? systems[0] ?? null
+	const historyRef = useRef<Record<string, { cpu: number[]; ram: number[]; gpu: number[]; disk: number[] }>>({})
+
+	// Record rolling in-memory sparkline samples whenever telemetry updates (zero extra requests)
+	const sysId = activeSystem?.id
+	const sysInfo = activeSystem?.info
+	if (sysId && sysInfo) {
+		let hist = historyRef.current[sysId]
+		if (!hist) {
+			hist = { cpu: [], ram: [], gpu: [], disk: [] }
+			historyRef.current[sysId] = hist
+		}
+		const cpuVal = sysInfo.cpu ?? 0
+		const ramVal = sysInfo.mp ?? 0
+		const gpuVal = sysInfo.g !== undefined ? sysInfo.g : Math.min(100, Math.round((sysInfo.la?.[0] ?? 0) * 10))
+		const diskVal = sysInfo.dp ?? 0
+		const lastIdx = hist.cpu.length - 1
+		if (
+			lastIdx < 0 ||
+			hist.cpu[lastIdx] !== cpuVal ||
+			hist.ram[lastIdx] !== ramVal ||
+			hist.gpu[lastIdx] !== gpuVal ||
+			hist.disk[lastIdx] !== diskVal
+		) {
+			hist.cpu.push(cpuVal)
+			hist.ram.push(ramVal)
+			hist.gpu.push(gpuVal)
+			hist.disk.push(diskVal)
+			if (hist.cpu.length > SPARK_POINTS) {
+				hist.cpu.shift()
+				hist.ram.shift()
+				hist.gpu.shift()
+				hist.disk.shift()
+			}
+		}
+	}
 
 	if (!systemsLoaded && !activeSystem) {
 		return <div className="h-full w-full" />
@@ -152,10 +238,11 @@ export default memo(function Home() {
 	const tempAccent =
 		tempVal !== undefined && tempVal >= 88 ? "#d46a5a" : tempVal !== undefined && tempVal >= 75 ? "#d8c39e" : undefined
 
-	const hasBattery = info.bat !== undefined && info.bat[0] !== undefined
-	const batteryPct = hasBattery ? `${Math.round(info.bat![0])}%` : null
-	const batteryCharging = hasBattery && info.bat![1] === 1
+	const batLevel = info.bat?.[0]
+	const batteryPct = batLevel !== undefined ? `${Math.round(batLevel)}%` : null
+	const batteryCharging = batLevel !== undefined && info.bat?.[1] === 1
 	const uptimeStr = info.u ? secondsToUptimeString(info.u) : "—"
+	const hist = historyRef.current[activeSystem.id] ?? { cpu: [cpu], ram: [ram], gpu: [gpuOrLoad], disk: [disk] }
 
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col justify-between gap-3 py-1">
@@ -213,10 +300,16 @@ export default memo(function Home() {
 				onClick={() => navigate(getPagePath($router, "system", { id: activeSystem.id }))}
 				className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 text-left touch-manipulation landscape:grid-cols-4 sm:gap-3"
 			>
-				<PrimaryMetricTile label="CPU" value={cpu} icon={CpuIcon} subtext={info.c ? `${info.c} cores` : undefined} />
-				<PrimaryMetricTile label="Memory" value={ram} icon={MemoryStickIcon} />
-				<PrimaryMetricTile label={hasGpu ? "GPU" : "Load"} value={gpuOrLoad} icon={ActivityIcon} />
-				<PrimaryMetricTile label="Disk" value={disk} icon={HardDriveIcon} />
+				<PrimaryMetricTile
+					label="CPU"
+					value={cpu}
+					samples={hist.cpu}
+					icon={CpuIcon}
+					subtext={info.c ? `${info.c} cores` : undefined}
+				/>
+				<PrimaryMetricTile label="Memory" value={ram} samples={hist.ram} icon={MemoryStickIcon} />
+				<PrimaryMetricTile label={hasGpu ? "GPU" : "Load"} value={gpuOrLoad} samples={hist.gpu} icon={ActivityIcon} />
+				<PrimaryMetricTile label="Disk" value={disk} samples={hist.disk} icon={HardDriveIcon} />
 			</button>
 
 			{/* Secondary 4-tile precision telemetry strip */}
