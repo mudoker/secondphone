@@ -1,10 +1,10 @@
 import { Trans } from "@lingui/react/macro"
 import { getPagePath } from "@nanostores/router"
 import {
+	ClockIcon,
 	ContainerIcon,
 	DatabaseBackupIcon,
 	HardDriveIcon,
-	LogOutIcon,
 	LogsIcon,
 	MenuIcon,
 	NetworkIcon,
@@ -23,14 +23,12 @@ import {
 	DropdownMenuContent,
 	DropdownMenuGroup,
 	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuSeparator,
 	DropdownMenuSub,
 	DropdownMenuSubContent,
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { isAdmin, isReadOnlyUser, logOut, pb } from "@/lib/api"
+import { isAdmin, isReadOnlyUser } from "@/lib/api"
 import { $hasProxmox } from "@/lib/stores"
 import { cn, runOnce } from "@/lib/utils"
 import { AddSystemDialog } from "./add-system"
@@ -52,7 +50,7 @@ export default function Navbar() {
 	const hasProxmox = useStore($hasProxmox)
 
 	return (
-		<div className="flex items-center h-14 md:h-16 bg-card px-4 pe-3 sm:px-6 border border-border/60 bt-0 rounded-md my-4">
+		<div className="app-glass-nav sticky top-2 z-40 flex items-center h-12 md:h-14 px-3 sm:px-5 border border-border/80 rounded-2xl my-2.5 sm:my-3.5">
 			<Suspense>
 				<CommandPalette open={commandPaletteOpen} setOpen={setCommandPaletteOpen} />
 			</Suspense>
@@ -68,7 +66,7 @@ export default function Navbar() {
 			</Link>
 			<Button
 				variant="outline"
-				className="hidden md:block text-sm text-muted-foreground px-4"
+				className="hidden lg:block text-sm text-muted-foreground px-3.5 h-8 rounded-full"
 				onClick={() => setCommandPaletteOpen(true)}
 			>
 				<span className="flex items-center">
@@ -82,7 +80,19 @@ export default function Navbar() {
 			</Button>
 
 			{/* mobile menu */}
-			<div className="ms-auto flex items-center text-xl md:hidden">
+			<div className="ms-auto flex items-center gap-1 text-xl md:hidden">
+				<Link
+					href={getPagePath($router, "desk")}
+					className={cn(
+						buttonVariants({ variant: "outline", size: "sm" }),
+						"h-8 gap-1.5 rounded-full border-sky-400/30 bg-sky-400/10 px-3 text-xs font-semibold text-sky-600 dark:text-sky-300"
+					)}
+					aria-label="Desk Display"
+				>
+					<span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+					<ClockIcon className="h-3.5 w-3.5" strokeWidth={2} />
+					<span>Desk</span>
+				</Link>
 				<ModeToggle />
 				<Button variant="ghost" size="icon" onClick={() => setCommandPaletteOpen(true)}>
 					<SearchIcon className="h-[1.2rem] w-[1.2rem]" />
@@ -96,8 +106,6 @@ export default function Navbar() {
 						<MenuIcon />
 					</DropdownMenuTrigger>
 					<DropdownMenuContent align="end">
-						<DropdownMenuLabel className="max-w-40 truncate">{pb.authStore.record?.email}</DropdownMenuLabel>
-						<DropdownMenuSeparator />
 						<DropdownMenuGroup>
 							<DropdownMenuItem
 								onClick={() => navigate(getPagePath($router, "containers"))}
@@ -154,13 +162,6 @@ export default function Navbar() {
 								</DropdownMenuItem>
 							)}
 						</DropdownMenuGroup>
-						<DropdownMenuSeparator />
-						<DropdownMenuGroup>
-							<DropdownMenuItem onSelect={logOut} className="flex items-center">
-								<LogOutIcon className="h-4 w-4 me-2.5" />
-								<Trans>Log Out</Trans>
-							</DropdownMenuItem>
-						</DropdownMenuGroup>
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>
@@ -168,9 +169,27 @@ export default function Navbar() {
 			{/* desktop nav */}
 			{/** biome-ignore lint/a11y/noStaticElementInteractions: ignore */}
 			<div
-				className="hidden md:flex items-center ms-auto"
+				className="hidden md:flex items-center gap-0.5 ms-auto"
 				onMouseEnter={() => import("@/components/routes/settings/general")}
 			>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Link
+							href={getPagePath($router, "desk")}
+							className={cn(
+								buttonVariants({ variant: "outline", size: "sm" }),
+								"me-2 h-8 gap-1.5 rounded-full border-sky-400/30 bg-sky-400/10 px-3 text-xs font-semibold text-sky-600 dark:text-sky-300 hover:bg-sky-400/20"
+							)}
+							aria-label="Desk Display"
+							onMouseEnter={runOnce(() => import("@/components/routes/desk"))}
+						>
+							<span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
+							<ClockIcon className="h-3.5 w-3.5" strokeWidth={2} />
+							<span>Desk</span>
+						</Link>
+					</TooltipTrigger>
+					<TooltipContent>Always-On StandBy Desk</TooltipContent>
+				</Tooltip>
 				<Tooltip>
 					<TooltipTrigger asChild>
 						<Link
@@ -243,29 +262,18 @@ export default function Navbar() {
 						<Trans>Settings</Trans>
 					</TooltipContent>
 				</Tooltip>
-				<DropdownMenu>
-					<DropdownMenuTrigger asChild>
-						<button aria-label="User Actions" className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}>
-							<UserIcon className="h-[1.2rem] w-[1.2rem]" />
-						</button>
-					</DropdownMenuTrigger>
-					<DropdownMenuContent align={isReadOnlyUser() ? "end" : "center"} className="min-w-44">
-						<DropdownMenuLabel>{pb.authStore.record?.email}</DropdownMenuLabel>
-						<DropdownMenuSeparator />
-						{isAdmin() && (
-							<>
-								{AdminLinks}
-								<DropdownMenuSeparator />
-							</>
-						)}
-						<DropdownMenuItem onSelect={logOut}>
-							<LogOutIcon className="me-2.5 h-4 w-4" />
-							<span>
-								<Trans>Log Out</Trans>
-							</span>
-						</DropdownMenuItem>
-					</DropdownMenuContent>
-				</DropdownMenu>
+				{isAdmin() && (
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<button aria-label="Admin Actions" className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}>
+								<UserIcon className="h-[1.2rem] w-[1.2rem]" />
+							</button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end" className="min-w-44">
+							{AdminLinks}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 				{!isReadOnlyUser() && (
 					<Button variant="outline" className="flex gap-1 ms-2" onClick={() => setAddSystemDialogOpen(true)}>
 						<PlusIcon className="h-4 w-4 -ms-1" />
