@@ -34,7 +34,6 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button"
 import { memo, useCallback, useMemo, useState } from "react"
 import { getMonitorColumns } from "@/components/network-monitors-table/network-monitors-columns"
-import { Card, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTablePagination, usePagination } from "@/components/ui/data-table-pagination"
 import { SelectionToolbar, selectionDeleteClassName } from "@/components/ui/data-table-selection"
 import {
@@ -340,94 +339,85 @@ export default function NetworkMonitorsTableNew({
 	const visibleColumnsKey = visibleColumns.map((column) => column.id).join(",")
 
 	return (
-		<Card className="@container w-full px-3 py-5 sm:py-6 sm:px-6">
-			<CardHeader className="p-0 mb-3 sm:mb-4">
-				<div className="grid md-lg:flex gap-x-5 gap-y-3 w-full items-end">
-					<div className="px-2 sm:px-1">
-						<CardTitle className="mb-2">
-							<Trans>Network Monitors</Trans>
-						</CardTitle>
-						<div className="text-sm text-muted-foreground flex items-center flex-wrap">
-							<Trans>Response time monitoring from agents.</Trans>
+		<div className="@container w-full py-1">
+			<div className="mb-2 flex items-center justify-between gap-3 px-1">
+				<h2 className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+					<Trans>Network Monitors</Trans>
+				</h2>
+				<div className="ms-auto flex items-center gap-2">
+					{canManageMonitors && selectedMonitors.length > 0 && (
+						<MonitorSelectionToolbar
+							monitors={selectedMonitors}
+							onSetEnabled={handleSetEnabled}
+							onDelete={handleDeleteRequest}
+							onClear={() => setRowSelection({})}
+						/>
+					)}
+					{monitors.length > 0 && (
+						<div className="hidden lg:block">
+							<TableFilterInput value={globalFilter} onChange={table.setGlobalFilter} className="w-64" />
 						</div>
-					</div>
-					<div className="md-lg:ms-auto flex items-center gap-2">
-						{canManageMonitors && selectedMonitors.length > 0 && (
-							<MonitorSelectionToolbar
-								monitors={selectedMonitors}
-								onSetEnabled={handleSetEnabled}
-								onDelete={handleDeleteRequest}
-								onClear={() => setRowSelection({})}
-							/>
-						)}
-						{monitors.length > 0 && (
-							<TableFilterInput
-								value={globalFilter}
-								onChange={table.setGlobalFilter}
-								className="md-lg:flex-none md-lg:w-64"
-							/>
-						)}
-						<TableSettingsMenu table={table}>
-							{canGroupByName ? (
-								<TableSettingsSection Icon={GroupIcon} title={<Trans>Group By</Trans>}>
-									<DropdownMenuCheckboxItem
-										onSelect={(e) => e.preventDefault()}
-										checked={groupByName}
-										onCheckedChange={(value) => setGroupByName(!!value)}
-									>
-										<Trans>Name</Trans>
-									</DropdownMenuCheckboxItem>
-								</TableSettingsSection>
-							) : null}
-						</TableSettingsMenu>
-						{canManageMonitors ? <AddMonitorDialog systemId={systemId} monitors={monitors} /> : null}
-						{canManageMonitors ? (
-							<EditMonitorDialog
-								systemId={systemId}
-								monitor={editingMonitor}
-								open={!!editingMonitor}
-								setOpen={(open) => {
-									if (!open) {
-										setEditingMonitor(undefined)
-									}
-								}}
-							/>
+					)}
+					<TableSettingsMenu table={table}>
+						{canGroupByName ? (
+							<TableSettingsSection Icon={GroupIcon} title={<Trans>Group By</Trans>}>
+								<DropdownMenuCheckboxItem
+									onSelect={(e) => e.preventDefault()}
+									checked={groupByName}
+									onCheckedChange={(value) => setGroupByName(!!value)}
+								>
+									<Trans>Name</Trans>
+								</DropdownMenuCheckboxItem>
+							</TableSettingsSection>
 						) : null}
-						<AlertDialog
-							open={deleteOpen}
-							onOpenChange={(open) => {
-								setDeleteOpen(open)
+					</TableSettingsMenu>
+					{canManageMonitors ? <AddMonitorDialog systemId={systemId} monitors={monitors} /> : null}
+					{canManageMonitors ? (
+						<EditMonitorDialog
+							systemId={systemId}
+							monitor={editingMonitor}
+							open={!!editingMonitor}
+							setOpen={(open) => {
 								if (!open) {
-									setPendingDelete([])
+									setEditingMonitor(undefined)
 								}
 							}}
-						>
-							<AlertDialogContent>
-								<AlertDialogHeader>
-									<AlertDialogTitle>
-										<Trans>Are you sure?</Trans>
-									</AlertDialogTitle>
-									<AlertDialogDescription>
-										<Trans>This will permanently delete all selected records from the database.</Trans>
-									</AlertDialogDescription>
-								</AlertDialogHeader>
-								<AlertDialogFooter>
-									<AlertDialogCancel>
-										<Trans>Cancel</Trans>
-									</AlertDialogCancel>
-									<AlertDialogAction
-										className={cn(buttonVariants({ variant: "destructive" }))}
-										onClick={handleConfirmDelete}
-									>
-										<Trans>Continue</Trans>
-									</AlertDialogAction>
-								</AlertDialogFooter>
-							</AlertDialogContent>
-						</AlertDialog>
-					</div>
+						/>
+					) : null}
+					<AlertDialog
+						open={deleteOpen}
+						onOpenChange={(open) => {
+							setDeleteOpen(open)
+							if (!open) {
+								setPendingDelete([])
+							}
+						}}
+					>
+						<AlertDialogContent>
+							<AlertDialogHeader>
+								<AlertDialogTitle>
+									<Trans>Are you sure?</Trans>
+								</AlertDialogTitle>
+								<AlertDialogDescription>
+									<Trans>This will permanently delete all selected records from the database.</Trans>
+								</AlertDialogDescription>
+							</AlertDialogHeader>
+							<AlertDialogFooter>
+								<AlertDialogCancel>
+									<Trans>Cancel</Trans>
+								</AlertDialogCancel>
+								<AlertDialogAction
+									className={cn(buttonVariants({ variant: "destructive" }))}
+									onClick={handleConfirmDelete}
+								>
+									<Trans>Continue</Trans>
+								</AlertDialogAction>
+							</AlertDialogFooter>
+						</AlertDialogContent>
+					</AlertDialog>
 				</div>
-			</CardHeader>
-			<div className="rounded-md">
+			</div>
+			<div className="rounded-xl">
 				<NetworkMonitorsTable
 					table={table}
 					rows={rows}
@@ -439,7 +429,7 @@ export default function NetworkMonitorsTableNew({
 				/>
 			</div>
 			<DataTablePagination table={table} />
-		</Card>
+		</div>
 	)
 }
 

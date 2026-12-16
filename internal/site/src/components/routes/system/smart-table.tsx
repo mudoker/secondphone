@@ -27,7 +27,6 @@ import {
 	ServerIcon,
 	Trash2Icon,
 } from "lucide-react"
-import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { DataTablePagination, usePagination } from "@/components/ui/data-table-pagination"
 import {
@@ -265,7 +264,6 @@ export const createColumns = (): ColumnDef<SmartDeviceRecord>[] => [
 		},
 	},
 ]
-
 
 export default function DisksTable({ systemId }: { systemId?: string }) {
 	const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
@@ -513,22 +511,17 @@ export default function DisksTable({ systemId }: { systemId?: string }) {
 	}
 
 	return (
-		<div>
-			<Card className="@container w-full px-3 py-5 sm:py-6 sm:px-6">
-				<CardHeader className="p-0 mb-3 sm:mb-4">
-					<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
-						<div className="px-2 sm:px-1">
-							<CardTitle className="mb-2">S.M.A.R.T.</CardTitle>
-							<CardDescription className="flex">
-								<Trans>Click on a device to view more information.</Trans>
-							</CardDescription>
-						</div>
-						<div className="flex gap-2 ms-auto w-full md:w-auto">
+		<div className="w-full min-w-0">
+			<div className="@container w-full">
+				<div className="flex items-center justify-between gap-2 mb-2.5 px-0.5">
+					<h2 className="text-xs font-medium tracking-[0.14em] uppercase text-muted-foreground">S.M.A.R.T.</h2>
+					<div className="flex items-center gap-1.5">
+						<div className="hidden lg:block">
 							<TableFilterInput value={globalFilter} onChange={table.setGlobalFilter} />
-							<TableSettingsMenu table={table} />
 						</div>
+						<TableSettingsMenu table={table} />
 					</div>
-				</CardHeader>
+				</div>
 				<SmartDevicesTable
 					table={table}
 					rows={rows}
@@ -538,7 +531,7 @@ export default function DisksTable({ systemId }: { systemId?: string }) {
 					openSheet={openSheet}
 				/>
 				<DataTablePagination table={table} showSelected={false} />
-			</Card>
+			</div>
 			<DiskSheet diskId={activeDiskId} open={sheetOpen} onOpenChange={setSheetOpen} />
 		</div>
 	)
@@ -566,12 +559,7 @@ const SmartDevicesTable = memo(function SmartDevicesTable({
 				<TableBody>
 					{rows.length ? (
 						rows.map((row) => (
-							<SmartDeviceTableRow
-								key={row.id}
-								row={row}
-								openSheet={openSheet}
-								visibleColumnsKey={visibleColumnsKey}
-							/>
+							<SmartDeviceTableRow key={row.id} row={row} openSheet={openSheet} visibleColumnsKey={visibleColumnsKey} />
 						))
 					) : (
 						<TableRow>
