@@ -1,7 +1,6 @@
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
 import {
-	ArrowUpRightIcon,
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
@@ -297,12 +296,13 @@ export default memo(function DeskView() {
 		const rawHours = now.getHours()
 		const mins = String(now.getMinutes()).padStart(2, "0")
 		const secs = String(now.getSeconds()).padStart(2, "0")
+		const dayProgress = Math.round(((rawHours * 60 + now.getMinutes()) / 1440) * 100)
 		if (prefs.hour24) {
-			return { main: `${String(rawHours).padStart(2, "0")}:${mins}`, secs, period: "" }
+			return { main: `${String(rawHours).padStart(2, "0")}:${mins}`, secs, period: "", dayProgress }
 		}
 		const period = rawHours >= 12 ? "PM" : "AM"
 		const h12 = rawHours % 12 || 12
-		return { main: `${h12}:${mins}`, secs, period }
+		return { main: `${h12}:${mins}`, secs, period, dayProgress }
 	}, [now, prefs.hour24])
 
 	const dateLine = useMemo(() => {
@@ -341,11 +341,12 @@ export default memo(function DeskView() {
 		for (let d = 1; d <= daysInCurrent; d++) {
 			cells.push({ date: { year: viewYear, month: viewMonth, day: d }, inMonth: true })
 		}
+		const targetCount = cells.length <= 35 ? 35 : 42
 		let nextDay = 1
-		while (cells.length < 42) {
+		while (cells.length < targetCount) {
 			cells.push({ date: { year: nextYear, month: nextMonth, day: nextDay++ }, inMonth: false })
 		}
-		return cells
+		return { cells, rows: targetCount / 7 }
 	}, [viewYear, viewMonth, prefs.mondayFirst])
 
 	const stepMonth = (delta: number) => {
@@ -469,7 +470,8 @@ export default memo(function DeskView() {
 		>
 			<div
 				className={cn(
-					"flex h-full min-h-0 w-full flex-1 flex-col justify-between px-5 py-3.5 sm:px-8 sm:py-5",
+					"flex h-full min-h-0 w-full flex-1 flex-col justify-between py-3.5 sm:py-5",
+					"pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]",
 					night && "opacity-75"
 				)}
 				style={{
@@ -538,54 +540,66 @@ export default memo(function DeskView() {
 								<MoonIcon className="h-3.5 w-3.5 stroke-[1.6]" />
 							)}
 						</button>
-						<button
-							type="button"
-							onClick={() => navigate(getPagePath($router, "home"))}
-							className="desk-btn inline-flex items-center gap-1 opacity-65"
-						>
-							<span>Admin</span>
-							<ArrowUpRightIcon className="h-3 w-3 stroke-[1.75]" />
-						</button>
 					</nav>
 				</header>
 
-				{/* Architectural 62/38 Split: Timepiece Hero on Left, Borderless Calendar on Right */}
-				<main className="grid min-h-0 flex-1 grid-cols-1 items-center gap-6 py-2 landscape:grid-cols-[1.55fr_1fr] md:grid-cols-[1.55fr_1fr]">
-					{/* Left 62% — Timepiece Hero + Minimal Hairline Telemetry */}
+				{/* Balanced Editorial Split: Centered Timepiece on Left, Airy Calendar on Right */}
+				<main className="grid min-h-0 flex-1 grid-cols-1 items-center gap-6 py-2 landscape:grid-cols-[1.28fr_1fr] md:grid-cols-[1.28fr_1fr]">
+					{/* Left — Centered Architectural Timepiece + Minimal Hairline Telemetry */}
 					<section className="flex h-full min-h-0 flex-col justify-between">
-						<div className="desk-stagger-2 flex min-h-0 flex-1 flex-col justify-center select-none">
+						<div className="desk-stagger-2 flex min-h-0 flex-1 flex-col items-center justify-center text-center select-none">
 							<p
-								className="text-[11px] font-medium uppercase tracking-[0.26em] sm:text-xs"
+								className="text-[10px] font-medium uppercase tracking-[0.28em] sm:text-xs"
 								style={{ color: "var(--desk-muted)" }}
 							>
 								{dateLine}
 							</p>
 
-							<div className="mt-2 flex items-baseline gap-3">
+							<div className="mt-2 flex items-baseline justify-center gap-2.5">
 								<time
 									dateTime={now.toISOString()}
-									className="desk-clock font-light text-[clamp(4.75rem,18vw,9.5rem)] landscape:text-[clamp(4.75rem,38dvh,10.5rem)]"
+									className="desk-clock font-extralight text-[clamp(4.5rem,17vw,9rem)] landscape:text-[clamp(4.5rem,36dvh,9.5rem)]"
 								>
 									<RollingText value={timeDisplay.main} />
 								</time>
-								<div className="flex flex-col justify-end pb-2">
-									{effectiveShowSeconds && (
-										<span
-											className="text-2xl font-light tabular-nums sm:text-3xl"
-											style={{ color: "var(--desk-muted)" }}
-										>
-											<RollingText value={timeDisplay.secs} />
-										</span>
-									)}
-									{timeDisplay.period && (
-										<span
-											className="text-sm font-medium tracking-[0.2em] sm:text-base"
-											style={{ color: "var(--desk-muted)" }}
-										>
-											{timeDisplay.period}
-										</span>
-									)}
+								{(effectiveShowSeconds || timeDisplay.period) && (
+									<div className="flex flex-col justify-end pb-2 text-left">
+										{effectiveShowSeconds && (
+											<span
+												className="text-xl font-light tabular-nums sm:text-2xl"
+												style={{ color: "var(--desk-muted)" }}
+											>
+												<RollingText value={timeDisplay.secs} />
+											</span>
+										)}
+										{timeDisplay.period && (
+											<span
+												className="text-xs font-medium tracking-[0.22em] sm:text-sm"
+												style={{ color: "var(--desk-muted)" }}
+											>
+												{timeDisplay.period}
+											</span>
+										)}
+									</div>
+								)}
+							</div>
+
+							<div className="mt-3 flex w-44 items-center gap-3 sm:w-56">
+								<div className="h-[1px] flex-1 overflow-hidden rounded-full bg-white/[0.1]">
+									<div
+										className="desk-bar-fill h-full w-full"
+										style={{
+											transform: `scaleX(${timeDisplay.dayProgress / 100})`,
+											backgroundColor: "var(--desk-accent)",
+										}}
+									/>
 								</div>
+								<span
+									className="text-[9px] font-medium uppercase tracking-[0.2em] tabular-nums"
+									style={{ color: "var(--desk-muted)" }}
+								>
+									{timeDisplay.dayProgress}%
+								</span>
 							</div>
 						</div>
 
@@ -647,6 +661,7 @@ export default memo(function DeskView() {
 
 					{/* Right 38% — Borderless Editorial Calendar separated by a single 1px hairline */}
 					<section
+						data-swipe-ignore="true"
 						onPointerDown={onCalendarPointerDown}
 						onPointerMove={onCalendarPointerMove}
 						onPointerUp={onCalendarPointerUp}
@@ -696,12 +711,13 @@ export default memo(function DeskView() {
 						<div
 							key={`${viewYear}-${viewMonth}`}
 							className={cn(
-								"grid min-h-0 flex-1 grid-cols-7 grid-rows-6 place-items-center text-center",
+								"grid min-h-0 flex-1 grid-cols-7 place-items-center gap-x-1 gap-y-1 text-center",
+								calendarCells.rows === 5 ? "grid-rows-5" : "grid-rows-6",
 								monthDir === "next" && "desk-month-next",
 								monthDir === "prev" && "desk-month-prev"
 							)}
 						>
-							{calendarCells.map(({ date, inMonth }) => {
+							{calendarCells.cells.map(({ date, inMonth }) => {
 								const key = toDateKey(date)
 								const isToday = key === liveTodayKey
 								const isSelected = key === selectedKey
