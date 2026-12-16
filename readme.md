@@ -1,74 +1,58 @@
-# Beszel
+# Second Phone
 
-Beszel is a lightweight server monitoring platform that includes Docker statistics, historical data, and alert functions.
+Turn an old iPhone (or any phone/tablet) on your desk into a sleek, lightweight, battery-friendly **Always-On StandBy Display & Linux Admin View** over local Wi-Fi — powered by a single low-RAM Go binary.
 
-It has a friendly web interface, simple configuration, and is ready to use out of the box. It supports automatic backup, multi-user, OAuth authentication, and API access.
+## Highlights
 
-[![agent Docker Image Size](https://img.shields.io/docker/image-size/henrygd/beszel-agent/latest?logo=docker&label=agent%20image%20size)](https://hub.docker.com/r/henrygd/beszel-agent)
-[![hub Docker Image Size](https://img.shields.io/docker/image-size/henrygd/beszel/latest?logo=docker&label=hub%20image%20size)](https://hub.docker.com/r/henrygd/beszel)
-[![MIT license](https://img.shields.io/github/license/henrygd/beszel?color=%239944ee)](https://github.com/henrygd/beszel/blob/main/LICENSE)
-[![Crowdin](https://badges.crowdin.net/beszel/localized.svg)](https://crowdin.com/project/beszel)
+- **Horizontal-First StandBy Desk (`/desk`):**
+  - True edge-to-edge OLED black (`#000000`) layout engineered for landscape phone stands with zero vertical overlap.
+  - **4 Curated Color Palettes:** *Obsidian Cyan*, *Aurora Violet*, *Solar Amber*, and *Night Crimson* (low-glare OLED dim mode).
+  - **Smart Minute-Aligned Clock:** Per-digit rolling transitions with only 1 timer wake per minute when seconds are off.
+  - **Interactive Month Calendar & Day Notes:** 1:1 rubber-banded swipe navigation, ISO week numbers, and local checkable notes (`localStorage`).
+  - **Live Host Telemetry:** Real-time CPU, RAM, GPU, Disk, Temperature, Uptime, and inline SVG sparklines streamed directly from the local agent.
+  - **Battery & OLED Care:** Screen Wake Lock API (when served over HTTPS/secure context), GPU-composited `±2px` pixel-shift burn-in protection, and `prefers-reduced-motion` support.
+- **Zero Auth Flow:** Instant local LAN access with no login, sign-up, or password prompts.
+- **Resilient Failure Handling:** Dedicated 404 page, auto-retrying Hub Unreachable screen, runtime Error Boundary, and live offline indicator.
+- **Ultra-Low Footprint:** Single Go hub + agent binaries (~15–25 MB RAM total).
 
-![Screenshot of Beszel dashboard and system page, side by side. The dashboard shows metrics from multiple connected systems, while the system page shows detailed metrics for a single system.](https://henrygd-assets.b-cdn.net/beszel/screenshot-new.png)
+## Quick Start (Linux / Fish)
 
-## Features
+1. **Configure `.env`** (copy from `.env.example` if needed):
+   ```fish
+   cp .env.example .env
+   ```
+   ```env
+   HUB_HOST=0.0.0.0
+   HUB_PORT=8090
+   SYSTEM_NAME=Arch Linux
+   AGENT_HOST=127.0.0.1
+   AGENT_PORT=45876
+   ```
 
-- **Lightweight**: Smaller and less resource-intensive than leading solutions.
-- **Simple**: Easy setup with little manual configuration required.
-- **Alerts**: Configurable alerts for most metrics. Supports many notification services.
-- **Docker stats**: Tracks CPU, memory, and network usage history for each container.
-- **Network monitoring**: Monitor response time and interruptions directly from agents.
-- **S.M.A.R.T.**: Disk health data and notifications on drive failure.
-- **Multi-user**: Users manage their own systems. Admins can share systems across users.
-- **OAuth / OIDC**: Supports many OAuth2 providers. Password auth can be disabled.
-- **Automatic backups**: Save to and restore from disk or S3-compatible storage.
-<!-- - **REST API**: Use or update your data in your own scripts and applications. -->
+2. **Build the Hub & Agent binaries:**
+   ```fish
+   make build
+   ```
 
-## Architecture
+3. **Launch both Hub & Local Agent together:**
+   ```fish
+   fish scripts/start.fish
+   ```
+   This automatically registers your local Linux machine, starts the Hub, connects the local Agent, and prints your local Wi-Fi URLs:
+   - **iPhone StandBy Desk:** `http://<your-lan-ip>:8090/desk`
+   - **Full Admin Dashboard:** `http://<your-lan-ip>:8090/`
 
-Beszel consists of two main components: the **hub** and the **agent**.
+4. **On your iPhone (same Wi-Fi):**
+   - Open `http://<your-lan-ip>:8090/desk` in Safari.
+   - Tap **Share → Add to Home Screen** for a full-screen, landscape standalone experience.
+   - *(Optional)* To access from outside your home Wi-Fi, connect both devices via [Tailscale](https://tailscale.com/).
 
-- **Hub**: A web application built on [PocketBase](https://pocketbase.io/) that provides a dashboard for viewing and managing connected systems.
-- **Agent**: Runs on each system you want to monitor and communicates system metrics to the hub.
+## Acknowledgements
 
-## Getting started
+This project is built on top of [**Beszel**](https://github.com/henrygd/beszel) by [Henry GD](https://github.com/henrygd), a lightweight, open-source server monitoring hub and agent powered by [PocketBase](https://pocketbase.io). Second Phone reuses Beszel's Go hub, agent, metric collection, and PocketBase backend while extending the web experience with a horizontal-first Always-On StandBy Desk display, clock, calendar, curated themes, and a zero-auth local workflow.
 
-The [quick start guide](https://beszel.dev/guide/getting-started) and other documentation is available on our website, [beszel.dev](https://beszel.dev). You'll be up and running in a few minutes.
-
-## Screenshots
-
-![Dashboard](https://beszel.dev/image/dashboard.png)
-![System page](https://beszel.dev/image/system-full.png)
-![Notification Settings](https://beszel.dev/image/settings-notifications.png)
-
-## Supported metrics
-
-- **CPU usage** - Host system and Docker / Podman containers.
-- **Memory usage** - Host system and containers. Includes swap and ZFS ARC.
-- **Disk usage** - Host system. Supports multiple partitions and devices.
-- **Disk I/O** - Host system. Supports multiple partitions and devices.
-- **Network usage** - Host system and containers.
-- **Load average** - Host system.
-- **Temperature** - Host system sensors.
-- **Fan speed** - Host system sensors (Linux, via `/sys/class/hwmon`).
-- **GPU usage / power draw** - Nvidia, AMD, and Intel.
-- **Battery charge** - Host system and some peripherals.
-- **Containers** - Status and metrics of all running Docker / Podman containers.
-- **S.M.A.R.T.** - Host system disk health (includes eMMC wear/EOL and Linux mdraid array health via sysfs when available).
-- **ZFS** - Pool capacity, usage, health, I/O throughput, scrub status, and per-dataset usage.
-
-## Help and discussion
-
-Please search existing issues and discussions before opening a new one. I try my best to respond, but may not always have time to do so.
-
-#### Bug reports and feature requests
-
-Bug reports and feature requests can be posted on [GitHub issues](https://github.com/henrygd/beszel/issues).
-
-#### Support and general discussion
-
-Support requests and general discussion can be posted on [GitHub discussions](https://github.com/henrygd/beszel/discussions) or the community-run [Matrix room](https://matrix.to/#/#beszel:matrix.org): `#beszel:matrix.org`.
+Icons by [Lucide](https://lucide.dev/).
 
 ## License
 
-Beszel is licensed under the MIT License. See the [LICENSE](LICENSE) file for more details.
+MIT License — see [LICENSE](LICENSE).
