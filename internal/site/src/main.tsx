@@ -4,11 +4,12 @@ import { I18nProvider } from "@lingui/react"
 import { useStore } from "@nanostores/react"
 import { DirectionProvider } from "@radix-ui/react-direction"
 // import { Suspense, lazy, useEffect, StrictMode } from "react"
-import { lazy, memo, Suspense, useEffect } from "react"
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from "react"
 import ReactDOM from "react-dom/client"
 import Navbar from "@/components/navbar.tsx"
 import { $router } from "@/components/router.tsx"
 import Settings from "@/components/routes/settings/layout.tsx"
+import { AppErrorBoundary, ConnectionErrorPage, NotFoundPage } from "@/components/status-pages.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { Toaster } from "@/components/ui/toaster.tsx"
 import { alertManager } from "@/lib/alerts"
@@ -26,8 +27,8 @@ import {
 import * as systemsManager from "@/lib/systemsManager.ts"
 import type { BeszelInfo, UpdateInfo } from "./types"
 
-const LoginPage = lazy(() => import("@/components/login/login.tsx"))
 const Home = lazy(() => import("@/components/routes/home.tsx"))
+const Desk = lazy(() => import("@/components/routes/desk.tsx"))
 const Containers = lazy(() => import("@/components/routes/containers.tsx"))
 const Proxmox = lazy(() => import("@/components/routes/proxmox.tsx"))
 const Smart = lazy(() => import("@/components/routes/smart.tsx"))
@@ -73,9 +74,11 @@ const App = memo(() => {
 	}, [])
 
 	if (!page) {
-		return <h1 className="text-3xl text-center my-14">404</h1>
+		return <NotFoundPage />
 	} else if (page.route === "home") {
 		return <Home />
+	} else if (page.route === "desk") {
+		return <Desk />
 	} else if (page.route === "system") {
 		return <SystemDetail id={page.params.id} />
 	} else if (page.route === "containers") {
@@ -95,17 +98,52 @@ const Layout = () => {
 	const authenticated = useStore($authenticated)
 	const copyContent = useStore($copyContent)
 	const direction = useStore($direction)
+	const page = useStore($router)
 	const { layoutWidth } = useStore($userSettings, { keys: ["layoutWidth"] })
+	const isDeskMode = page?.route === "desk"
+	const [connectError, setConnectError] = useState<string | null>(null)
+	const [retrying, setRetrying] = useState(false)
 
 	useEffect(() => {
 		document.documentElement.dir = direction
 	}, [direction])
 
+	const tryAutoAuth = useCallback(() => {
+		setRetrying(true)
+		pb.collection("users")
+			.authRefresh({ requestKey: null })
+			.then(() => {
+				if (pb.authStore.isValid) {
+					setConnectError(null)
+					$authenticated.set(true)
+				} else {
+					setConnectError("Hub did not return an active session. Ensure AUTO_LOGIN is enabled.")
+				}
+			})
+			.catch((err) => {
+				setConnectError(err?.message || "Unable to reach the Second Phone hub.")
+			})
+			.finally(() => {
+				setRetrying(false)
+			})
+	}, [])
+
+	useEffect(() => {
+		if (authenticated) return
+		tryAutoAuth()
+	}, [authenticated, tryAutoAuth])
+
 	return (
 		<DirectionProvider dir={direction}>
 			{!authenticated ? (
+				connectError ? (
+					<ConnectionErrorPage message={connectError} retrying={retrying} onRetry={tryAutoAuth} />
+				) : (
+					<div className="min-h-dvh w-screen bg-black" />
+				)
+			) : isDeskMode ? (
 				<Suspense>
-					<LoginPage />
+					<App />
 				</Suspense>
 			) : (
 				<div style={{ "--container": `${layoutWidth ?? defaultLayoutWidth}px` } as React.CSSProperties}>
@@ -116,7 +154,9 @@ const Layout = () => {
 						<Suspense>
 							<ActiveAlerts className="mb-4" />
 						</Suspense>
-						<App />
+						<div key={page?.route} className="app-page-enter">
+							<App />
+						</div>
 						{copyContent && (
 							<Suspense>
 								<CopyToClipboardDialog content={copyContent} />
@@ -138,7 +178,9 @@ const I18nApp = () => {
 	return (
 		<I18nProvider i18n={i18n}>
 			<ThemeProvider>
-				<Layout />
+				<AppErrorBoundary>
+					<Layout />
+				</AppErrorBoundary>
 				<Toaster />
 			</ThemeProvider>
 		</I18nProvider>
