@@ -45,7 +45,7 @@ func isAppRoute(urlPath, basePath string) bool {
 	}
 	urlPath = strings.TrimSuffix(urlPath, "/")
 	switch urlPath {
-	case "", "/desk", "/containers", "/smart", "/monitors", "/settings":
+	case "", "/desk", "/telemetry", "/containers", "/smart", "/monitors", "/settings":
 		return true
 	}
 	// routes with a single required (/system/:id) or optional (/settings/:name?) param

@@ -3,6 +3,7 @@ import { createRouter } from "@nanostores/router"
 const routes = {
 	home: "/",
 	desk: "/desk",
+	telemetry: "/telemetry",
 	containers: "/containers",
 	proxmox: "/proxmox",
 	smart: "/smart",

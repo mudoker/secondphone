@@ -27,32 +27,26 @@ import {
 import * as systemsManager from "@/lib/systemsManager.ts"
 import type { BeszelInfo, UpdateInfo } from "./types"
 
-const Home = lazy(() => import("@/components/routes/home.tsx"))
 const Desk = lazy(() => import("@/components/routes/desk.tsx"))
-const Containers = lazy(() => import("@/components/routes/containers.tsx"))
-const Smart = lazy(() => import("@/components/routes/smart.tsx"))
-const Monitors = lazy(() => import("@/components/routes/monitors.tsx"))
-const SystemDetail = lazy(() => import("@/components/routes/system.tsx"))
+const Home = lazy(() => import("@/components/routes/home.tsx"))
+const Telemetry = lazy(() => import("@/components/routes/telemetry.tsx"))
 const CopyToClipboardDialog = lazy(() => import("@/components/copy-to-clipboard.tsx"))
 const ActiveAlerts = lazy(() => import("@/components/active-alerts.tsx").then((m) => ({ default: m.ActiveAlerts })))
 
-const SWIPE_ROUTES = ["desk", "home", "containers", "smart", "monitors", "settings"] as const
+// Focused 4-page circular swipe loop: Clock <-> Admin <-> Telemetry <-> Settings
+const SWIPE_ROUTES = ["desk", "home", "telemetry", "settings"] as const
 
 function routeToSlideIndex(route: string | undefined): number {
 	switch (route) {
 		case "desk":
 			return 0
 		case "home":
-		case "system":
 			return 1
-		case "containers":
+		case "telemetry":
+		case "system":
 			return 2
-		case "smart":
-			return 3
-		case "monitors":
-			return 4
 		case "settings":
-			return 5
+			return 3
 		default:
 			return 0
 	}
@@ -196,25 +190,17 @@ const Layout = () => {
 				content: (
 					<PageFrame layoutWidth={widthVal}>
 						<ActiveAlerts className="mb-3" />
-						{systemId ? <SystemDetail id={systemId} /> : isNear(1) ? <Home /> : null}
+						{isNear(1) ? <Home /> : null}
 					</PageFrame>
 				),
 			},
 			{
-				id: "containers",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(2) ? <Containers /> : null}</PageFrame>,
-			},
-			{
-				id: "smart",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(3) ? <Smart /> : null}</PageFrame>,
-			},
-			{
-				id: "monitors",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(4) ? <Monitors /> : null}</PageFrame>,
+				id: "telemetry",
+				content: <PageFrame layoutWidth={widthVal}>{isNear(2) ? <Telemetry systemId={systemId} /> : null}</PageFrame>,
 			},
 			{
 				id: "settings",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(5) ? <Settings /> : null}</PageFrame>,
+				content: <PageFrame layoutWidth={widthVal}>{isNear(3) ? <Settings /> : null}</PageFrame>,
 			},
 		]
 	}, [widthVal, systemId, activeIndex])
