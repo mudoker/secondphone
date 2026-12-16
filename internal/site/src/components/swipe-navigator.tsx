@@ -1,19 +1,17 @@
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
-import { ArrowLeftIcon, ArrowRightIcon } from "lucide-react"
-import { type ReactNode, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { $router, navigate } from "@/components/router"
 
-function rubberband(distance: number, max = 96, constant = 0.45): number {
-	return (distance * max * constant) / (max + constant * Math.abs(distance))
+function rubberband(overshoot: number, dimension = 120, constant = 0.25): number {
+	return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot))
 }
 
-function isInteractiveOrScrollable(target: EventTarget | null): boolean {
+function isSwipeBlocked(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return false
 	if (target.closest("input, textarea, select, [data-swipe-ignore='true'], [role='slider'], [role='dialog']")) {
 		return true
 	}
-	// Don't hijack horizontal scrolling containers (e.g. wide tables or charts)
 	let el: HTMLElement | null = target
 	while (el && el !== document.body) {
 		if (el.scrollWidth > el.clientWidth + 4) {
@@ -27,52 +25,84 @@ function isInteractiveOrScrollable(target: EventTarget | null): boolean {
 	return false
 }
 
+interface SwipePagerProps {
+	deskPane: ReactNode
+	adminPane: ReactNode
+}
+
 /**
- * Fluid horizontal swipe navigation between StandBy Desk (/desk) and Admin (/).
- * - On /desk: swipe left -> Admin (/)
- * - On Admin views: swipe right -> StandBy Desk (/desk)
+ * True 1:1 continuous 2-pane horizontal pager (120fps, zero React re-renders during drag).
+ * Pane 0 (0px): StandBy Desk (/desk)
+ * Pane 1 (-100vw): Admin Hub (/, /system/:id, /settings, etc.)
+ * Supports mid-flight interruption and momentum-projected snapping.
  */
-export function SwipeNavigator({ children }: { children: ReactNode }) {
+export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 	const page = useStore($router)
 	const isDesk = page?.route === "desk"
-	const [dragX, setDragX] = useState(0)
-
+	const trackRef = useRef<HTMLDivElement | null>(null)
 	const gestureRef = useRef<{
 		pointerId: number
 		startX: number
 		startY: number
-		startTime: number
+		startTranslate: number
+		lastX: number
+		lastTime: number
+		velocity: number
 		locked: "x" | "y" | null
 	} | null>(null)
 
+	// Snap track to active route when route changes programmatically or on resize
+	useEffect(() => {
+		const track = trackRef.current
+		if (!track) return
+		const applyTarget = (animate: boolean) => {
+			const targetX = isDesk ? 0 : -window.innerWidth
+			track.style.transition = animate ? "transform 360ms cubic-bezier(0.22, 1, 0.36, 1)" : "none"
+			track.style.transform = `translate3d(${targetX}px, 0, 0)`
+		}
+		applyTarget(true)
+		const onResize = () => applyTarget(false)
+		window.addEventListener("resize", onResize)
+		return () => window.removeEventListener("resize", onResize)
+	}, [isDesk])
+
+	const getLiveTranslateX = (el: HTMLElement): number => {
+		const matrix = new DOMMatrix(window.getComputedStyle(el).transform)
+		return Number.isFinite(matrix.m41) ? matrix.m41 : isDesk ? 0 : -window.innerWidth
+	}
+
 	const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
 		if (gestureRef.current || e.button !== 0) return
-		if (isInteractiveOrScrollable(e.target)) return
+		if (isSwipeBlocked(e.target)) return
+		const track = trackRef.current
+		if (!track) return
+
+		const liveX = getLiveTranslateX(track)
 		gestureRef.current = {
 			pointerId: e.pointerId,
 			startX: e.clientX,
 			startY: e.clientY,
-			startTime: performance.now(),
+			startTranslate: liveX,
+			lastX: e.clientX,
+			lastTime: performance.now(),
+			velocity: 0,
 			locked: null,
 		}
 	}
 
 	const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
 		const g = gestureRef.current
-		if (!g || g.pointerId !== e.pointerId) return
+		const track = trackRef.current
+		if (!g || !track || g.pointerId !== e.pointerId) return
+
 		const dx = e.clientX - g.startX
 		const dy = e.clientY - g.startY
 
 		if (!g.locked) {
-			if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return
-			if (Math.abs(dx) > Math.abs(dy) * 1.2) {
-				// Only lock in the valid navigation direction for the current view
-				if ((isDesk && dx < 0) || (!isDesk && dx > 0)) {
-					g.locked = "x"
-				} else {
-					g.locked = "y"
-					return
-				}
+			if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+			if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+				g.locked = "x"
+				track.style.transition = "none"
 			} else {
 				g.locked = "y"
 				return
@@ -80,39 +110,46 @@ export function SwipeNavigator({ children }: { children: ReactNode }) {
 		}
 
 		if (g.locked === "x") {
-			// Ensure direction stays valid
-			if ((isDesk && dx < 0) || (!isDesk && dx > 0)) {
-				setDragX(rubberband(dx))
-			} else {
-				setDragX(0)
+			const now = performance.now()
+			const dt = Math.max(1, now - g.lastTime)
+			g.velocity = (e.clientX - g.lastX) / dt
+			g.lastX = e.clientX
+			g.lastTime = now
+
+			const width = window.innerWidth
+			let nextX = g.startTranslate + dx
+			if (nextX > 0) {
+				nextX = rubberband(nextX, width * 0.25)
+			} else if (nextX < -width) {
+				nextX = -width + rubberband(nextX + width, width * 0.25)
 			}
+			track.style.transform = `translate3d(${nextX}px, 0, 0)`
 		}
 	}
 
 	const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
 		const g = gestureRef.current
-		if (!g || g.pointerId !== e.pointerId) return
+		const track = trackRef.current
+		if (!g || !track || g.pointerId !== e.pointerId) return
 		gestureRef.current = null
 
-		if (g.locked === "x") {
-			const dx = e.clientX - g.startX
-			const elapsed = Math.max(1, performance.now() - g.startTime)
-			const velocity = Math.abs(dx) / elapsed
-			const triggered = Math.abs(dx) >= 64 || velocity > 0.35
+		if (g.locked !== "x") return
 
-			if (triggered) {
-				if (isDesk && dx < 0) {
-					navigate(getPagePath($router, "home"))
-				} else if (!isDesk && dx > 0) {
-					navigate(getPagePath($router, "desk"))
-				}
-			}
+		const width = window.innerWidth
+		const currentX = getLiveTranslateX(track)
+		// Project momentum forward (Apple Fluid Interfaces style)
+		const projectedX = currentX + g.velocity * 180
+		const wantAdmin = projectedX < -width * 0.45
+
+		track.style.transition = "transform 340ms cubic-bezier(0.22, 1, 0.36, 1)"
+		track.style.transform = `translate3d(${wantAdmin ? -width : 0}px, 0, 0)`
+
+		if (wantAdmin && isDesk) {
+			navigate(getPagePath($router, "home"))
+		} else if (!wantAdmin && !isDesk) {
+			navigate(getPagePath($router, "desk"))
 		}
-		setDragX(0)
 	}
-
-	const progress = Math.min(1, Math.abs(dragX) / 48)
-	const showIndicator = Math.abs(dragX) > 6
 
 	return (
 		<div
@@ -120,36 +157,19 @@ export function SwipeNavigator({ children }: { children: ReactNode }) {
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
 			onPointerCancel={onPointerUp}
-			className="relative min-h-dvh w-full"
+			className="h-dvh w-screen overflow-hidden"
 			style={{ touchAction: "pan-y" }}
 		>
 			<div
+				ref={trackRef}
+				className="flex h-full w-[200vw] will-change-transform"
 				style={{
-					transform: dragX ? `translate3d(${dragX * 0.35}px, 0, 0)` : undefined,
-					transition: dragX ? "none" : "transform 220ms cubic-bezier(0.23, 1, 0.32, 1)",
+					transform: `translate3d(${isDesk ? 0 : -100}vw, 0, 0)`,
 				}}
 			>
-				{children}
+				<div className="h-dvh w-screen shrink-0 overflow-hidden">{deskPane}</div>
+				<div className="h-dvh w-screen shrink-0 overflow-y-auto overscroll-contain">{adminPane}</div>
 			</div>
-
-			{/* Subtle monochrome edge pill showing where the swipe is going */}
-			{showIndicator && (
-				<div
-					className="pointer-events-none fixed top-1/2 z-50 -translate-y-1/2"
-					style={{
-						right: isDesk ? "14px" : undefined,
-						left: !isDesk ? "14px" : undefined,
-						opacity: progress,
-						transform: `translate3d(${isDesk ? (1 - progress) * 12 : -(1 - progress) * 12}px, -50%, 0) scale(${0.92 + progress * 0.08})`,
-					}}
-				>
-					<div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-black/85 px-3 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#f5f4f0] shadow-xl backdrop-blur-md">
-						{!isDesk && <ArrowLeftIcon className="h-3.5 w-3.5" />}
-						<span>{isDesk ? "Admin" : "Desk"}</span>
-						{isDesk && <ArrowRightIcon className="h-3.5 w-3.5" />}
-					</div>
-				</div>
-			)}
 		</div>
 	)
 }
