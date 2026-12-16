@@ -1,5 +1,5 @@
 import { ClockIcon } from "lucide-react"
-import { type ReactNode, useCallback, useEffect, useRef } from "react"
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react"
 import { cn } from "@/lib/utils"
 
 function isSwipeBlocked(target: EventTarget | null): boolean {
@@ -138,8 +138,8 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 		[count, renderSlides, stopSpring]
 	)
 
-	// Sync on mount, programmatic route change (e.g. Clock FAB), or resize
-	useEffect(() => {
+	// Sync on mount (synchronously before paint), programmatic route change, or resize
+	useLayoutEffect(() => {
 		const p = physRef.current
 		if (!p.initialized) {
 			p.initialized = true
@@ -270,7 +270,6 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 						slideRefs.current[idx] = el
 					}}
 					className="absolute inset-0 h-dvh w-screen overflow-hidden will-change-transform"
-					style={{ visibility: idx === activeIndex ? "visible" : "hidden" }}
 				>
 					{slide.content}
 				</div>

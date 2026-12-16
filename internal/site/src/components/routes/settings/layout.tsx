@@ -104,14 +104,14 @@ export default function SettingsLayout() {
 
 	const page = useStore($router)
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: no dependencies
 	useEffect(() => {
-		document.title = `${t`Settings`} / Second Phone`
-		// @ts-expect-error redirect to account page if no page is specified
-		if (!page?.params?.name) {
-			redirectPage($router, "settings", { name: "general" })
+		if (page?.route === "settings") {
+			document.title = `${t`Settings`} / Second Phone`
+			if (!page.params?.name) {
+				redirectPage($router, "settings", { name: "general" })
+			}
 		}
-	}, [])
+	}, [page?.route, page?.params])
 
 	return (
 		<div className="w-full py-1 pb-8">
