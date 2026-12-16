@@ -33,7 +33,7 @@ import { cn, runOnce } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 import AlertButton from "../alerts/alert-button"
 import { $router, Link } from "../router"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../ui/card"
+import { Card, CardContent, CardHeader, CardTitle } from "../ui/card"
 import { ActionsButton } from "../system-actions-button"
 import { SystemsTableColumns, IndicatorDot, useLoadOsDetails } from "./systems-table-columns"
 
@@ -169,20 +169,21 @@ export default function SystemsTable() {
 	}, [upSystems, downSystems, pausedSystems])
 
 	const CardHead = useMemo(() => {
+		// Hide bulky title + search filter when monitoring 1-2 systems so live metrics fit on one screen
+		if (data.length <= 2 && !filter && statusFilter === "all") {
+			return null
+		}
 		return (
-			<CardHeader className="p-0 mb-3 sm:mb-4">
-				<div className="grid md:flex gap-x-5 gap-y-3 w-full items-end">
-					<div className="px-1">
-						<CardTitle className="text-lg sm:text-xl">
-							<Trans>All Systems</Trans>
-						</CardTitle>
-						<CardDescription className="hidden md:flex mt-1">
-							<Trans>Click on a system to view more information.</Trans>
-						</CardDescription>
-					</div>
+			<CardHeader className="p-0 mb-2">
+				<div className="flex items-center justify-between gap-3 w-full">
+					<CardTitle className="text-base font-medium tracking-tight">
+						<Trans>All Systems</Trans>
+					</CardTitle>
 
-					<div className="flex gap-2 ms-auto w-full md:w-auto">
-						<TableFilterInput value={filter} onChange={setFilter} />
+					<div className="flex gap-2 ms-auto">
+						<div className="hidden lg:block">
+							<TableFilterInput value={filter} onChange={setFilter} />
+						</div>
 						<TableSettingsMenu table={table}>
 							<TableSettingsSection Icon={LayoutGridIcon} title={<Trans>Layout</Trans>}>
 								<DropdownMenuRadioGroup value={viewMode} onValueChange={handleViewModeChange}>
@@ -228,10 +229,11 @@ export default function SystemsTable() {
 		downSystemsLength,
 		pausedSystemsLength,
 		filter,
+		data.length,
 	])
 
 	return (
-		<Card className="w-full px-3 py-3.5 sm:py-5 sm:px-5">
+		<div className="w-full py-1">
 			{CardHead}
 			{viewMode === "table" ? (
 				// table layout
@@ -274,7 +276,7 @@ export default function SystemsTable() {
 				</div>
 			)}
 			<DataTablePagination table={table} showSelected={false} />
-		</Card>
+		</div>
 	)
 }
 

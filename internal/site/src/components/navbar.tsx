@@ -50,7 +50,7 @@ export default function Navbar() {
 	const hasProxmox = useStore($hasProxmox)
 
 	return (
-		<div className="app-glass-nav sticky top-2 z-40 flex items-center h-12 md:h-14 px-3 sm:px-5 border border-border/80 rounded-2xl my-2.5 sm:my-3.5">
+		<div className="flex items-center h-10 md:h-11 px-1 border-b border-border/70 mb-2">
 			<Suspense>
 				<CommandPalette open={commandPaletteOpen} setOpen={setCommandPaletteOpen} />
 			</Suspense>
