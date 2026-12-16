@@ -107,7 +107,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 		return (
 			<>
 				{/* main charts */}
-				<div className="grid xl:grid-cols-2 gap-4">
+				<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 					<CpuChart {...coreProps} />
 
 					{hasContainers && (
@@ -163,7 +163,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				</div>
 
 				{pveData.length > 0 && (
-					<div className="grid xl:grid-cols-2 gap-4">
+					<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 						<ProxmoxCharts systemData={systemData} />
 					</div>
 				)}
@@ -208,7 +208,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	function tabbedLayout() {
 		return (
 			<Tabs value={activeTab} onValueChange={setActiveTab} className="contents">
-				<TabsList className="h-11 p-1.5 w-full shadow-xs overflow-auto justify-start">
+				<TabsList className="h-9 p-1 w-full overflow-x-auto scrollbar-hide justify-start">
 					<TabsTrigger value="core" className="w-full flex items-center gap-1.5">
 						<CpuIcon className="size-3.5" />
 						<Trans context="Core system metrics">Core</Trans>
@@ -254,7 +254,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				</TabsList>
 
 				<TabsContent value="core" forceMount className={activeTab === "core" ? "contents" : "hidden"}>
-					<div className="grid xl:grid-cols-2 gap-4">
+					<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 						<CpuChart {...coreProps} />
 						<LoadAverageChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
 						<MemoryChart {...coreProps} />
@@ -269,7 +269,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				<TabsContent value="network" forceMount className={activeTab === "network" ? "contents" : "hidden"}>
 					{mountedTabs.has("network") && (
 						<>
-							<div className="grid xl:grid-cols-2 gap-4">
+							<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 								<BandwidthChart {...coreProps} systemStats={systemStats} />
 								<WiFiChart system={system} {...coreProps} />
 								<TcpConnectionsChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
@@ -282,7 +282,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				<TabsContent value="disk" forceMount className={activeTab === "disk" ? "contents" : "hidden"}>
 					{mountedTabs.has("disk") && (
 						<>
-							<div className="grid xl:grid-cols-2 gap-4">
+							<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 								<RootDiskCharts systemData={systemData} />
 							</div>
 							<ExtraFsCharts systemData={systemData} />
@@ -311,7 +311,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 					<TabsContent value="containers" forceMount className={activeTab === "containers" ? "contents" : "hidden"}>
 						{mountedTabs.has("containers") && (
 							<>
-								<div className="grid xl:grid-cols-2 gap-4">
+								<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 									<ContainerCpuChart
 										chartData={chartData}
 										grid={grid}
@@ -345,7 +345,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						{mountedTabs.has("proxmox") && (
 							<>
 								{pveData.length > 0 && (
-									<div className="grid xl:grid-cols-2 gap-4">
+									<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 										<ProxmoxCharts systemData={systemData} />
 									</div>
 								)}
@@ -377,7 +377,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	}
 
 	return (
-		<div className="grid gap-4 mb-14 overflow-x-clip">
+		<div className="grid gap-3 mb-10 overflow-x-clip">
 			{/* system info */}
 			<InfoBar
 				system={system}

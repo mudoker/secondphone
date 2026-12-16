@@ -11,11 +11,9 @@ import {
 } from "lucide-react"
 import { useMemo } from "react"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
-import { Card } from "@/components/ui/card"
 import { getDistro } from "@/components/ui/distro-icons"
 import { ActionsButton } from "@/components/system-actions-button"
 import { FreeBsdIcon, TuxIcon, WebSocketIcon, WindowsIcon } from "@/components/ui/icons"
-import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectionType, connectionTypeLabels, Os, SystemStatus } from "@/lib/enums"
 import { cn, formatBytes, getHostDisplayValue, secondsToUptimeString, toFixedFloat } from "@/lib/utils"
@@ -132,61 +130,55 @@ export default function InfoBar({
 	}
 
 	return (
-		<Card>
-			<div className="grid xl:flex xl:gap-4 px-4 sm:px-6 pt-3 sm:pt-4 pb-5">
+		<div className="border-b border-white/[0.07] pb-3 pt-0.5">
+			<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
 				<div className="min-w-0">
-					<h1 className="text-2xl sm:text-[1.6rem] font-semibold mb-1.5">{system.name}</h1>
-					<div className="flex xl:flex-wrap items-center py-4 xl:p-0 -mt-3 xl:mt-1 gap-3 text-sm text-nowrap opacity-90 max-xl:overflow-x-auto scrollbar-hide -mx-4 px-4 xl:mx-0">
+					<div className="flex items-center gap-2.5">
 						<Tooltip>
 							<TooltipTrigger asChild>
-								<div className="capitalize flex gap-2 items-center">
-									<span className={cn("relative flex h-3 w-3")}>
-										{system.status === SystemStatus.Up && (
-											<span
-												className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"
-												style={{ animationDuration: "1.5s" }}
-											></span>
-										)}
-										<span
-											className={cn("relative inline-flex rounded-full h-3 w-3", {
-												"bg-green-500": system.status === SystemStatus.Up,
-												"bg-red-500": system.status === SystemStatus.Down,
-												"bg-primary/40": system.status === SystemStatus.Paused,
-												"bg-yellow-500": system.status === SystemStatus.Pending,
-											})}
-										></span>
-									</span>
-									{translatedStatus}
-								</div>
+								<span
+									className={cn("inline-flex size-2 shrink-0 rounded-full", {
+										"bg-[#d8c39e] shadow-[0_0_8px_rgba(216,195,158,0.55)]": system.status === SystemStatus.Up,
+										"bg-red-400": system.status === SystemStatus.Down,
+										"bg-muted-foreground/40": system.status === SystemStatus.Paused,
+										"bg-amber-300": system.status === SystemStatus.Pending,
+									})}
+								/>
 							</TooltipTrigger>
 							{!!system.info.ct && (
 								<TooltipContent>
-									<div className="flex gap-1 items-center">
+									<div className="flex gap-1.5 items-center">
 										{system.info.ct === ConnectionType.WebSocket ? (
-											<WebSocketIcon className="size-4" />
+											<WebSocketIcon className="size-3.5" />
 										) : (
-											<ChevronRightSquareIcon className="size-4" strokeWidth={2} />
+											<ChevronRightSquareIcon className="size-3.5" strokeWidth={2} />
 										)}
-										{connectionTypeLabels[system.info.ct as ConnectionType]}
+										<span>
+											{translatedStatus} · {connectionTypeLabels[system.info.ct as ConnectionType]}
+										</span>
 									</div>
 								</TooltipContent>
 							)}
 						</Tooltip>
+						<h1 className="truncate text-lg font-medium tracking-tight text-foreground">{system.name}</h1>
+					</div>
 
-						{systemInfo.map(({ value, label, Icon, hide }) => {
+					<div className="mt-1 flex items-center gap-2 overflow-x-auto scrollbar-hide text-[11px] text-muted-foreground/85 text-nowrap tabular-nums">
+						{systemInfo.map(({ value, label, Icon, hide }, idx) => {
 							if (hide || !value) {
 								return null
 							}
 							const content = (
-								<div className="flex gap-1.5 items-center">
-									<Icon className="h-4 w-4" /> {value}
+								<div className="flex items-center gap-1.5">
+									<Icon className="size-3.5 opacity-65 shrink-0" />
+									<span>{value}</span>
 								</div>
 							)
 							return (
-								<div key={value} className="contents">
-									<Separator orientation="vertical" className="h-4 bg-primary/30" />
+								<div key={String(value)} className="contents">
+									{idx > 0 && <span className="text-white/15 select-none">·</span>}
 									{label ? (
-										<Tooltip delayDuration={100}>
+										<Tooltip delayDuration={120}>
 											<TooltipTrigger asChild>{content}</TooltipTrigger>
 											<TooltipContent>{label}</TooltipContent>
 										</Tooltip>
@@ -198,8 +190,9 @@ export default function InfoBar({
 						})}
 					</div>
 				</div>
-				<div className="xl:ms-auto flex items-center gap-2 max-sm:-mb-1">
-					<ChartTimeSelect className="w-full xl:w-40" agentVersion={chartData.agentVersion} />
+
+				<div className="flex shrink-0 items-center gap-1.5">
+					<ChartTimeSelect className="h-8 w-full sm:w-32 text-xs" agentVersion={chartData.agentVersion} />
 					<ViewMenu
 						grid={grid}
 						setGrid={setGrid}
@@ -211,6 +204,6 @@ export default function InfoBar({
 					<ActionsButton system={system} variant="outline" showAlerts />
 				</div>
 			</div>
-		</Card>
+		</div>
 	)
 }

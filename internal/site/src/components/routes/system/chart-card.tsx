@@ -8,7 +8,6 @@ import { useIntersectionObserver } from "@/lib/use-intersection-observer"
 import { cn } from "@/lib/utils"
 import Spinner from "../../spinner"
 import { Button } from "../../ui/button"
-import { Card, CardDescription, CardHeader, CardTitle } from "../../ui/card"
 import { ChartAverage, ChartMax } from "../../ui/icons"
 import type { ChartConfig } from "../../ui/chart"
 import { Input } from "../../ui/input"
@@ -165,20 +164,22 @@ export function ChartCard({
 	const { isIntersecting, ref } = useIntersectionObserver()
 
 	return (
-		<Card
+		<section
 			className={cn(
-				"px-3 py-5 sm:py-6 sm:px-6 odd:last-of-type:col-span-full min-h-full",
+				"rounded-2xl border border-white/[0.07] bg-[#070709] px-3.5 py-3 sm:px-4 sm:py-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] odd:last-of-type:col-span-full min-h-full min-w-0",
 				{ "col-span-full": !grid },
 				className
 			)}
 			ref={ref}
 		>
-			<CardHeader className="gap-1.5 relative p-0 mb-3 sm:mb-4">
-				<CardTitle>{title}</CardTitle>
-				<CardDescription>{description}</CardDescription>
-				{cornerEl && <div className="grid sm:justify-end sm:absolute sm:top-0 sm:end-0 my-1 sm:my-0">{cornerEl}</div>}
-			</CardHeader>
-			<div className={cn("ps-0 -me-1 -ms-3.5 relative group", legend ? "h-54 md:h-56" : "h-48 md:h-52")}>
+			<div className="mb-2.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1.5">
+				<div className="min-w-0">
+					<h3 className="text-xs font-medium tracking-[0.12em] uppercase text-foreground/90">{title}</h3>
+					{description && <p className="mt-0.5 text-[11px] text-muted-foreground/75 leading-snug">{description}</p>}
+				</div>
+				{cornerEl && <div className="shrink-0">{cornerEl}</div>}
+			</div>
+			<div className={cn("ps-0 -me-1 -ms-3.5 relative group", legend ? "h-44 sm:h-48" : "h-36 sm:h-40")}>
 				{
 					<Spinner
 						msg={empty ? t`Waiting for enough records to display` : undefined}
@@ -187,6 +188,6 @@ export function ChartCard({
 				}
 				{isIntersecting && children}
 			</div>
-		</Card>
+		</section>
 	)
 }
