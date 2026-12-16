@@ -1,7 +1,6 @@
 import { t } from "@lingui/core/macro"
 import { XIcon } from "lucide-react"
 import type { ReactNode, Ref } from "react"
-import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { cn } from "@/lib/utils"
 
@@ -27,26 +26,27 @@ export function FullscreenContentDialog({
 			<DialogContent
 				aria-describedby={undefined}
 				showCloseButton={false}
-				className="w-[calc(100vw-20px)] h-[calc(100dvh-20px)] max-w-none p-0 bg-gh-dark border-0 text-white"
+				className="w-screen h-dvh max-w-none p-0 bg-gh-dark border-0 text-white rounded-none"
 			>
 				<DialogTitle className="sr-only">{title}</DialogTitle>
-				<div ref={scrollRef} className="absolute inset-x-0 bottom-0 top-12 overflow-auto">
+				<div
+					ref={scrollRef}
+					className="absolute inset-x-0 bottom-0 top-[calc(max(0.75rem,env(safe-area-inset-top))+3rem)] overflow-auto pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))]"
+				>
 					<div className={cn("min-h-full w-full p-3 leading-relaxed rounded-md bg-gh-dark text-sm", contentClassName)}>
 						{children}
 					</div>
 				</div>
-				{toolbar && <div className="absolute end-10 top-2 flex items-center">{toolbar}</div>}
-				<Button
-					variant="ghost"
-					size="icon"
-					aria-label={t`Dismiss`}
-					className="absolute end-2 top-2 size-8 text-white hover:bg-white/10 hover:text-white opacity-70 transition-opacity hover:opacity-100"
-					asChild
-				>
-					<DialogClose>
+				<div className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-50 flex items-center gap-1.5">
+					{toolbar}
+					<DialogClose
+						type="button"
+						aria-label={t`Dismiss`}
+						className="inline-flex size-10 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white cursor-pointer select-none touch-manipulation transition-[transform,background-color] duration-150 active:scale-90 active:bg-white/25"
+					>
 						<XIcon className="size-4" />
 					</DialogClose>
-				</Button>
+				</div>
 			</DialogContent>
 		</Dialog>
 	)

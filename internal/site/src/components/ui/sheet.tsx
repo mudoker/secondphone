@@ -5,7 +5,6 @@ import type * as React from "react"
 import { useId } from "react"
 
 import { ChartSyncGroup } from "@/components/charts/sync-group"
-import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
 function Sheet({ ...props }: React.ComponentProps<typeof SheetPrimitive.Root>) {
@@ -68,17 +67,13 @@ function SheetContent({
 				{...props}
 			>
 				<ChartSyncGroup.Provider value={chartSyncId}>{children}</ChartSyncGroup.Provider>
-				<Button
-					variant="secondary"
-					size="icon"
+				<SheetPrimitive.Close
+					type="button"
 					aria-label={t`Dismiss`}
-					className="fixed top-[max(0.75rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-30 size-9 rounded-full border border-border/80 bg-secondary/90 text-foreground shadow-md"
-					asChild
+					className="absolute top-[max(0.75rem,env(safe-area-inset-top))] right-[max(1rem,env(safe-area-inset-right))] z-50 inline-flex size-10 items-center justify-center rounded-full border border-border/80 bg-secondary text-foreground shadow-md cursor-pointer select-none touch-manipulation transition-[transform,background-color] duration-150 active:scale-90 active:bg-white/20"
 				>
-					<SheetClose>
-						<XIcon className="size-4" />
-					</SheetClose>
-				</Button>
+					<XIcon className="size-4" />
+				</SheetPrimitive.Close>
 			</SheetPrimitive.Content>
 		</SheetPortal>
 	)
