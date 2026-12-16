@@ -10,6 +10,7 @@ import Navbar from "@/components/navbar.tsx"
 import { $router } from "@/components/router.tsx"
 import Settings from "@/components/routes/settings/layout.tsx"
 import { AppErrorBoundary, ConnectionErrorPage, NotFoundPage } from "@/components/status-pages.tsx"
+import { SwipeNavigator } from "@/components/swipe-navigator.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { Toaster } from "@/components/ui/toaster.tsx"
 import { alertManager } from "@/lib/alerts"
@@ -142,28 +143,32 @@ const Layout = () => {
 					<div className="min-h-dvh w-screen bg-black" />
 				)
 			) : isDeskMode ? (
-				<Suspense>
-					<App />
-				</Suspense>
+				<SwipeNavigator>
+					<Suspense>
+						<App />
+					</Suspense>
+				</SwipeNavigator>
 			) : (
-				<div style={{ "--container": `${layoutWidth ?? defaultLayoutWidth}px` } as React.CSSProperties}>
-					<div className="container">
-						<Navbar />
-					</div>
-					<div className="container relative">
-						<Suspense>
-							<ActiveAlerts className="mb-4" />
-						</Suspense>
-						<div key={page?.route} className="app-page-enter">
-							<App />
+				<SwipeNavigator>
+					<div style={{ "--container": `${layoutWidth ?? defaultLayoutWidth}px` } as React.CSSProperties}>
+						<div className="container">
+							<Navbar />
 						</div>
-						{copyContent && (
+						<div className="container relative">
 							<Suspense>
-								<CopyToClipboardDialog content={copyContent} />
+								<ActiveAlerts className="mb-4" />
 							</Suspense>
-						)}
+							<div key={page?.route} className="app-page-enter">
+								<App />
+							</div>
+							{copyContent && (
+								<Suspense>
+									<CopyToClipboardDialog content={copyContent} />
+								</Suspense>
+							)}
+						</div>
 					</div>
-				</div>
+				</SwipeNavigator>
 			)}
 		</DirectionProvider>
 	)
