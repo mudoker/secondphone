@@ -43,6 +43,7 @@ echo "  Local Agent:         $SYSTEM_NAME ($AGENT_HOST:$AGENT_PORT)"
 echo "  Press Ctrl+C to stop both."
 echo ""
 
+set -lx GOMEMLIMIT 64MiB
 "$hub_bin" serve --http "$HUB_HOST:$HUB_PORT" --dir "$data_dir" &
 set -l hub_pid $last_pid
 
@@ -62,6 +63,7 @@ for i in (seq 1 20)
 end
 
 if test -n "$pub_key"
+    set -lx GOMEMLIMIT 48MiB
     set -lx KEY "$pub_key"
     set -lx LISTEN "$AGENT_HOST:$AGENT_PORT"
     "$agent_bin" &
