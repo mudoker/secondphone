@@ -139,8 +139,9 @@ function useSmartClock(showSeconds: boolean): Date {
 /**
  * Hybrid Keep-Awake hook for iOS Safari (works on BOTH HTTPS and plain LAN HTTP):
  * - Uses native Screen Wake Lock API when in a secure context (HTTPS).
- * - Falls back to a tiny 1.6KB muted 1fps playsInline video loop on plain HTTP
- *   (armed on the first user tap, satisfying iOS Safari's gesture policy).
+ * - Falls back to a 6KB 10s 32x32 baseline H.264 + silent AAC video loop on plain HTTP.
+ *   iOS 16.4+/17/18 WebKit requires a visible (>=10px, opacity > 0) unmuted media element
+ *   started inside a click/touchend user gesture to hold the display-sleep power assertion.
  */
 function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoElement | null> } {
 	const sentinelRef = useRef<WakeLockSentinel | null>(null)
@@ -150,7 +151,7 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 	useEffect(() => {
 		let active = true
 
-		const tryWake = async () => {
+		const tryWake = async (fromGesture: boolean) => {
 			if (!active || document.visibilityState !== "visible") return
 			// 1. Try native Screen Wake Lock API (HTTPS / localhost)
 			if ("wakeLock" in navigator) {
@@ -160,6 +161,7 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 						sentinelRef.current = sentinel
 						sentinel.addEventListener("release", () => {
 							if (sentinelRef.current === sentinel) sentinelRef.current = null
+							if (active) setAwake(false)
 						})
 					}
 					if (active) setAwake(true)
@@ -168,33 +170,43 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 					// Fall through to iOS HTTP video keep-awake
 				}
 			}
-			// 2. Fallback: play tiny 1fps muted black video loop (works on iOS Safari over plain HTTP)
+			// 2. Fallback: play 10s 32x32 silent-AAC video loop (unmuted on user gesture for iOS assertion)
 			const video = videoRef.current
 			if (video) {
 				try {
-					await video.play()
-					if (active) setAwake(true)
+					if (fromGesture) {
+						video.muted = false
+						video.volume = 0.01
+					}
+					if (video.paused) {
+						await video.play()
+					}
+					// Only mark AOD active once unmuted playback is actually running (or after gesture)
+					if (active && !video.paused && !video.muted) {
+						setAwake(true)
+					}
 				} catch {
+					// If unmuted autoplay was blocked before gesture, keep waiting for first tap
 					if (active) setAwake(false)
 				}
 			}
 		}
 
-		tryWake()
+		tryWake(false)
 
-		const onInteract = () => {
-			tryWake()
+		const onGesture = () => {
+			tryWake(true)
 		}
 		const onVis = () => {
-			if (document.visibilityState === "visible") tryWake()
+			if (document.visibilityState === "visible") tryWake(false)
 		}
-		document.addEventListener("pointerdown", onInteract, { passive: true })
-		document.addEventListener("touchstart", onInteract, { passive: true })
+		document.addEventListener("click", onGesture, { passive: true })
+		document.addEventListener("touchend", onGesture, { passive: true })
 		document.addEventListener("visibilitychange", onVis)
 		return () => {
 			active = false
-			document.removeEventListener("pointerdown", onInteract)
-			document.removeEventListener("touchstart", onInteract)
+			document.removeEventListener("click", onGesture)
+			document.removeEventListener("touchend", onGesture)
 			document.removeEventListener("visibilitychange", onVis)
 			sentinelRef.current?.release().catch(() => {})
 			sentinelRef.current = null
@@ -205,8 +217,8 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 	return { awake, videoRef }
 }
 
-/** Auto-dims into True Always-On Display mode after 60s of inactivity; any touch wakes instantly */
-function useIdleDim(disabled: boolean, timeoutMs = 60_000): boolean {
+/** Auto-dims into True Always-On Display mode after 45s of inactivity; any touch wakes instantly */
+function useIdleDim(disabled: boolean, timeoutMs = 45_000): boolean {
 	const [dimmed, setDimmed] = useState(false)
 
 	useEffect(() => {
@@ -539,16 +551,17 @@ export default memo(function DeskView() {
 			className="desk-surface relative flex flex-col justify-between overflow-x-hidden overflow-y-auto landscape:overflow-hidden"
 			data-night={night ? "true" : "false"}
 		>
-			{/* Hidden 1fps muted video loop for iOS Safari keep-awake over LAN HTTP */}
+			{/* 32x32 silent-AAC baseline video loop at 1% opacity on OLED black for iOS HTTP keep-awake */}
+			{/* biome-ignore lint/a11y/useMediaCaption: silent keep-awake video for iOS display assertion */}
 			<video
 				ref={videoRef}
-				src={prependBasePath("/static/wake.mp4")}
-				muted
+				src={prependBasePath("/static/wake.mp4?v=2")}
 				loop
 				playsInline
 				preload="auto"
 				tabIndex={-1}
-				className="pointer-events-none fixed left-0 top-0 h-px w-px opacity-0"
+				aria-hidden="true"
+				className="pointer-events-none fixed left-0 top-0 size-8 opacity-[0.01]"
 			/>
 			<div
 				className={cn(
@@ -558,7 +571,7 @@ export default memo(function DeskView() {
 				)}
 				style={{
 					transform: `translate3d(${shiftX}px, ${shiftY}px, 0)`,
-					opacity: isDimmed ? 0.36 : night ? 0.78 : 1,
+					opacity: isDimmed ? 0.28 : night ? 0.78 : 1,
 					transition: isDimmed
 						? "transform 1.2s ease-in-out, opacity 900ms ease"
 						: "transform 1.2s ease-in-out, opacity 240ms cubic-bezier(0.23, 1, 0.32, 1)",
