@@ -9,7 +9,7 @@ import {
 	$systemsLoaded,
 	$upSystems,
 } from "@/lib/stores"
-import type { SystemRecord } from "@/types"
+import type { SystemInfo, SystemRecord } from "@/types"
 import { SystemStatus } from "./enums"
 
 const COLLECTION = pb.collection<SystemRecord>("systems")
@@ -18,6 +18,81 @@ const FIELDS_DEFAULT = "id,name,host,port,info,status"
 let initialized = false
 // biome-ignore lint/suspicious/noConfusingVoidType: typescript rocks
 let unsub: (() => void) | undefined | void
+const rtUnsubs = new Map<string, () => void>()
+const rtLastPush = new Map<string, number>()
+let visibilityBound = false
+
+const MAX_RT_SYSTEMS = 4
+const RT_THROTTLE_MS = 1500
+
+function stopRealtimeMetrics() {
+	for (const fn of rtUnsubs.values()) {
+		try {
+			fn()
+		} catch {}
+	}
+	rtUnsubs.clear()
+}
+
+function syncRealtimeMetrics() {
+	if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+		stopRealtimeMetrics()
+		return
+	}
+	const upIds = Object.keys($upSystems.get()).slice(0, MAX_RT_SYSTEMS)
+	const desired = new Set(upIds)
+
+	// Unsubscribe removed or down systems
+	for (const [id, fn] of rtUnsubs.entries()) {
+		if (!desired.has(id)) {
+			try {
+				fn()
+			} catch {}
+			rtUnsubs.delete(id)
+		}
+	}
+
+	// Subscribe to live 1s rt_metrics stream (zero SQLite writes on hub)
+	for (const id of desired) {
+		if (rtUnsubs.has(id)) continue
+		let active = true
+		rtUnsubs.set(id, () => {
+			active = false
+		})
+		pb.realtime
+			.subscribe(
+				"rt_metrics",
+				(data: { info?: SystemInfo }) => {
+					if (!active || !data?.info) return
+					const now = performance.now()
+					const last = rtLastPush.get(id) ?? 0
+					if (now - last < RT_THROTTLE_MS) return
+					rtLastPush.set(id, now)
+
+					const existing = $allSystemsById.get()[id]
+					if (!existing) return
+					update({
+						...existing,
+						info: { ...existing.info, ...data.info },
+					})
+				},
+				{ query: { system: id } }
+			)
+			.then((unsubFn) => {
+				if (!active) {
+					unsubFn()
+					return
+				}
+				rtUnsubs.set(id, () => {
+					active = false
+					unsubFn()
+				})
+			})
+			.catch(() => {
+				rtUnsubs.delete(id)
+			})
+	}
+}
 
 /** Initialize the systems manager and set up listeners */
 export function init() {
@@ -138,6 +213,12 @@ export async function subscribe() {
 	} catch (error) {
 		console.error("Failed to subscribe to systems collection:", error)
 	}
+	if (!visibilityBound && typeof document !== "undefined") {
+		visibilityBound = true
+		document.addEventListener("visibilitychange", syncRealtimeMetrics)
+		$upSystems.listen(() => syncRealtimeMetrics())
+	}
+	syncRealtimeMetrics()
 }
 
 /** Refresh all systems with latest data from the hub */
@@ -155,4 +236,7 @@ export async function refresh() {
 }
 
 /** Unsubscribe from real-time system updates */
-export const unsubscribe = () => (unsub = unsub?.())
+export const unsubscribe = () => {
+	stopRealtimeMetrics()
+	unsub = unsub?.()
+}
