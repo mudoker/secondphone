@@ -11,6 +11,9 @@ function keyboardFocusOnly(e: FocusEvent<HTMLButtonElement>) {
 	}
 }
 
+const isFinePointer =
+	typeof window !== "undefined" ? window.matchMedia("(hover: hover) and (pointer: fine)").matches : true
+
 export type IconButtonProps = ComponentProps<typeof Button> & {
 	label: string
 	onDarkBackground?: boolean
@@ -26,22 +29,32 @@ export function IconButton({
 	size = "sm",
 	...props
 }: IconButtonProps) {
+	const buttonEl = (
+		<Button
+			type="button"
+			variant={variant}
+			size={size}
+			aria-label={label}
+			className={cn(
+				"p-0 touch-manipulation active:scale-90 active:bg-white/15",
+				size === "sm" && "size-9",
+				onDarkBackground &&
+					"text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15 aria-pressed:text-white",
+				className
+			)}
+			{...props}
+		/>
+	)
+
+	// Skip Radix Tooltip on touchscreens so first tap triggers the action immediately
+	if (!isFinePointer) {
+		return buttonEl
+	}
+
 	return (
 		<Tooltip>
 			<TooltipTrigger asChild onFocus={keyboardFocusOnly}>
-				<Button
-					variant={variant}
-					size={size}
-					aria-label={label}
-					className={cn(
-						"p-0",
-						size === "sm" && "h-8 w-8",
-						onDarkBackground &&
-							"text-white hover:bg-white/10 hover:text-white aria-pressed:bg-white/15 aria-pressed:text-white",
-						className
-					)}
-					{...props}
-				/>
+				{buttonEl}
 			</TooltipTrigger>
 			<TooltipContent className={tooltipClassName}>{label}</TooltipContent>
 		</Tooltip>

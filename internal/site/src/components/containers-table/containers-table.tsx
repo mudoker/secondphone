@@ -412,15 +412,15 @@ function ContainerSheet({
 						<div className="flex min-h-0 flex-col gap-1.5">
 							<div className="flex shrink-0 items-center justify-between">
 								<h3 className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">{t`Logs`}</h3>
-								<div className="flex items-center gap-0.5">
+								<div className="flex items-center gap-1">
 									<LogsTimestampToggle />
 									<IconButton label={t`Refresh`} onClick={refreshLogs} disabled={isRefreshingLogs}>
 										<RefreshCwIcon
-											className={`size-3.5 transition-transform duration-300 ${isRefreshingLogs ? "animate-spin" : ""}`}
+											className={`size-4 transition-transform duration-300 ${isRefreshingLogs ? "animate-spin" : ""}`}
 										/>
 									</IconButton>
 									<IconButton label={t`Fullscreen`} onClick={() => setLogsFullscreenOpen(true)}>
-										<MaximizeIcon className="size-3.5" />
+										<MaximizeIcon className="size-4" />
 									</IconButton>
 								</div>
 							</div>
@@ -439,7 +439,7 @@ function ContainerSheet({
 									{t`Detail`}
 								</h3>
 								<IconButton label={t`Fullscreen`} onClick={() => setInfoFullscreenOpen(true)}>
-									<MaximizeIcon className="size-3.5" />
+									<MaximizeIcon className="size-4" />
 								</IconButton>
 							</div>
 							<div
@@ -490,7 +490,7 @@ const ContainerTableRow = memo(function ContainerTableRow({
 	return (
 		<TableRow
 			data-state={row.getIsSelected() && "selected"}
-			className="cursor-pointer transition-opacity"
+			className="cursor-pointer touch-manipulation transition-colors active:bg-white/[0.08]"
 			onClick={() => openSheet(row.original)}
 		>
 			{row.getVisibleCells().map((cell, i) => (
