@@ -2,6 +2,7 @@ import { plural } from "@lingui/core/macro"
 import { useLingui } from "@lingui/react/macro"
 import {
 	AppleIcon,
+	ChevronLeftIcon,
 	ChevronRightSquareIcon,
 	ClockArrowUp,
 	CpuIcon,
@@ -11,6 +12,8 @@ import {
 } from "lucide-react"
 import { useMemo } from "react"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
+import { $router, navigate } from "@/components/router"
+import { getPagePath } from "@nanostores/router"
 import { getDistro } from "@/components/ui/distro-icons"
 import { ActionsButton } from "@/components/system-actions-button"
 import { FreeBsdIcon, TuxIcon, WebSocketIcon, WindowsIcon } from "@/components/ui/icons"
@@ -133,7 +136,15 @@ export default function InfoBar({
 		<div className="border-b border-white/[0.07] pb-3 pt-0.5">
 			<div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
 				<div className="min-w-0">
-					<div className="flex items-center gap-2.5">
+					<div className="flex items-center gap-2">
+						<button
+							type="button"
+							onClick={() => navigate(getPagePath($router, "home"))}
+							aria-label="Back to Systems"
+							className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-muted-foreground touch-manipulation transition-[transform,background-color,color] duration-150 hover:text-foreground active:scale-90 active:bg-white/[0.1]"
+						>
+							<ChevronLeftIcon className="size-4" />
+						</button>
 						<Tooltip>
 							<TooltipTrigger asChild>
 								<span

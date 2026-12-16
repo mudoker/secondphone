@@ -165,8 +165,13 @@
 		overflow-anchor: none;
 	}
 
-	html {
-		scrollbar-gutter: stable;
+	html,
+	body,
+	#app {
+		height: 100dvh;
+		width: 100vw;
+		overflow: hidden;
+		overscroll-behavior: none;
 	}
 
 	@supports (scrollbar-gutter: stable) {

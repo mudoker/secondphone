@@ -1,11 +1,6 @@
-import { useStore } from "@nanostores/react"
-import { getPagePath } from "@nanostores/router"
-import { type ReactNode, useEffect, useRef } from "react"
-import { $router, navigate } from "@/components/router"
-
-function rubberband(overshoot: number, dimension = 120, constant = 0.22): number {
-	return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot))
-}
+import { ClockIcon } from "lucide-react"
+import { type ReactNode, useCallback, useEffect, useRef } from "react"
+import { cn } from "@/lib/utils"
 
 function isSwipeBlocked(target: EventTarget | null): boolean {
 	if (!(target instanceof HTMLElement)) return false
@@ -25,31 +20,40 @@ function isSwipeBlocked(target: EventTarget | null): boolean {
 	return false
 }
 
+export interface SwipeSlide {
+	id: string
+	content: ReactNode
+}
+
 interface SwipePagerProps {
-	deskPane: ReactNode
-	adminPane: ReactNode
+	slides: SwipeSlide[]
+	activeIndex: number
+	onIndexChange: (index: number) => void
+	clockIndex?: number
 }
 
 // Critically damped luxury spring (2 * sqrt(165) ≈ 25.7): silky glide, zero snap or bounce
 const SPRING_STIFFNESS = 165
 const SPRING_DAMPING = 26
 
-/**
- * True 1:1 continuous 2-pane horizontal pager with velocity-preserving spring physics.
- * Pane 0 (0px): StandBy Desk (/desk)
- * Pane 1 (-100vw): Admin Hub (/, /system/:id, /settings, etc.)
- * Zero React re-renders during drag or settle; 100% interruptible mid-flight.
- */
-export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
-	const page = useStore($router)
-	const isDesk = page?.route === "desk"
-	const trackRef = useRef<HTMLDivElement | null>(null)
+function wrapIndex(i: number, n: number): number {
+	return ((i % n) + n) % n
+}
 
-	// Mutable physics state lives outside React so route changes never interrupt motion
+/**
+ * Infinite circular horizontal swipe carousel with velocity-preserving spring physics.
+ * Uses modular slide positioning (zero duplicate DOM mounts, zero wrap seam).
+ * Renders a glassmorphism Clock FAB on all non-clock slides.
+ */
+export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 }: SwipePagerProps) {
+	const count = slides.length
+	const slideRefs = useRef<(HTMLDivElement | null)[]>([])
+
+	// Continuous slide-unit coordinate (unbounded float: e.g. 5 -> 6 wraps seamlessly to 0)
 	const physRef = useRef({
-		x: typeof window !== "undefined" ? (isDesk ? 0 : -window.innerWidth) : 0,
-		v: 0,
-		targetX: typeof window !== "undefined" ? (isDesk ? 0 : -window.innerWidth) : 0,
+		pos: activeIndex,
+		v: 0, // slides/s
+		targetPos: activeIndex,
 		rafId: 0,
 		lastFrame: 0,
 		initialized: false,
@@ -59,101 +63,110 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 		pointerId: number
 		startX: number
 		startY: number
-		startTranslate: number
+		startPos: number
+		baseIndex: number
 		lastX: number
 		lastTime: number
-		velocity: number // px/s
+		velocityPx: number // px/s
 		locked: "x" | "y" | null
 	} | null>(null)
 
-	const renderTrack = (x: number) => {
-		const track = trackRef.current
-		if (track) {
-			track.style.transform = `translate3d(${x}px, 0, 0)`
-		}
-	}
+	const renderSlides = useCallback(
+		(pos: number) => {
+			const width = window.innerWidth || 1
+			for (let i = 0; i < count; i++) {
+				const el = slideRefs.current[i]
+				if (!el) continue
+				let rel = wrapIndex(i - pos, count)
+				if (rel > count / 2) rel -= count
+				if (Math.abs(rel) <= 1.25) {
+					el.style.visibility = "visible"
+					el.style.pointerEvents = Math.abs(rel) < 0.08 ? "auto" : "none"
+					el.style.transform = `translate3d(${rel * width}px, 0, 0)`
+				} else {
+					el.style.visibility = "hidden"
+					el.style.pointerEvents = "none"
+				}
+			}
+		},
+		[count]
+	)
 
-	const stopSpring = () => {
+	const stopSpring = useCallback(() => {
 		if (physRef.current.rafId) {
 			cancelAnimationFrame(physRef.current.rafId)
 			physRef.current.rafId = 0
 		}
-	}
+	}, [])
 
-	const startSpring = (targetX: number, initialVelocity?: number) => {
-		stopSpring()
-		const p = physRef.current
-		p.targetX = targetX
-		if (initialVelocity !== undefined) {
-			// Clamp extreme flick spikes so motion stays smooth and composed
-			p.v = Math.max(-2800, Math.min(2800, initialVelocity))
-		}
-		p.lastFrame = performance.now()
+	const startSpring = useCallback(
+		(targetPos: number, initialVelocitySlides?: number) => {
+			stopSpring()
+			const p = physRef.current
+			p.targetPos = targetPos
+			if (initialVelocitySlides !== undefined) {
+				p.v = Math.max(-4.5, Math.min(4.5, initialVelocitySlides))
+			}
+			p.lastFrame = performance.now()
 
-		const step = (now: number) => {
-			const dt = Math.min(0.032, Math.max(0.001, (now - p.lastFrame) / 1000))
-			p.lastFrame = now
+			const step = (now: number) => {
+				const dt = Math.min(0.032, Math.max(0.001, (now - p.lastFrame) / 1000))
+				p.lastFrame = now
 
-			const displacement = p.x - p.targetX
-			const springForce = -SPRING_STIFFNESS * displacement
-			const dampingForce = -SPRING_DAMPING * p.v
-			const accel = springForce + dampingForce
+				const displacement = p.pos - p.targetPos
+				const accel = -SPRING_STIFFNESS * displacement - SPRING_DAMPING * p.v
+				p.v += accel * dt
+				p.pos += p.v * dt
 
-			p.v += accel * dt
-			p.x += p.v * dt
+				if (Math.abs(p.pos - p.targetPos) < 0.001 && Math.abs(p.v) < 0.015) {
+					// Normalize to canonical [0, count) at rest
+					const canonical = wrapIndex(Math.round(p.targetPos), count)
+					p.pos = canonical
+					p.targetPos = canonical
+					p.v = 0
+					p.rafId = 0
+					renderSlides(p.pos)
+					return
+				}
 
-			if (Math.abs(p.x - p.targetX) < 0.35 && Math.abs(p.v) < 8) {
-				p.x = p.targetX
-				p.v = 0
-				p.rafId = 0
-				renderTrack(p.x)
-				return
+				renderSlides(p.pos)
+				p.rafId = requestAnimationFrame(step)
 			}
 
-			renderTrack(p.x)
 			p.rafId = requestAnimationFrame(step)
-		}
+		},
+		[count, renderSlides, stopSpring]
+	)
 
-		p.rafId = requestAnimationFrame(step)
-	}
-
-	// Sync track on initial mount, programmatic navigation, or viewport resize
+	// Sync on mount, programmatic route change (e.g. Clock FAB), or resize
 	useEffect(() => {
 		const p = physRef.current
-		const targetX = isDesk ? 0 : -window.innerWidth
-
 		if (!p.initialized) {
 			p.initialized = true
-			p.x = targetX
-			p.targetX = targetX
+			p.pos = activeIndex
+			p.targetPos = activeIndex
 			p.v = 0
-			renderTrack(targetX)
-		} else if (!gestureRef.current && Math.abs(p.targetX - targetX) > 1) {
-			startSpring(targetX)
+			renderSlides(activeIndex)
+		} else if (!gestureRef.current && wrapIndex(Math.round(p.targetPos), count) !== activeIndex) {
+			// Take shortest circular path to activeIndex
+			let delta = wrapIndex(activeIndex - p.pos, count)
+			if (delta > count / 2) delta -= count
+			startSpring(p.pos + delta)
 		}
 
 		const onResize = () => {
-			stopSpring()
-			const nextTarget = isDesk ? 0 : -window.innerWidth
-			p.x = nextTarget
-			p.targetX = nextTarget
-			p.v = 0
-			renderTrack(nextTarget)
+			renderSlides(physRef.current.pos)
 		}
 		window.addEventListener("resize", onResize)
-		return () => {
-			window.removeEventListener("resize", onResize)
-		}
-	}, [isDesk])
+		return () => window.removeEventListener("resize", onResize)
+	}, [activeIndex, count, renderSlides, startSpring])
 
-	// Clean up animation frame on unmount
-	useEffect(() => () => stopSpring(), [])
+	useEffect(() => () => stopSpring(), [stopSpring])
 
 	const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
 		if (gestureRef.current || e.button !== 0) return
 		if (isSwipeBlocked(e.target)) return
 
-		// Catch mid-flight spring seamlessly right where it is
 		stopSpring()
 		const p = physRef.current
 		p.v = 0
@@ -162,10 +175,11 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 			pointerId: e.pointerId,
 			startX: e.clientX,
 			startY: e.clientY,
-			startTranslate: p.x,
+			startPos: p.pos,
+			baseIndex: Math.round(p.pos),
 			lastX: e.clientX,
 			lastTime: performance.now(),
-			velocity: 0,
+			velocityPx: 0,
 			locked: null,
 		}
 	}
@@ -181,7 +195,6 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 			if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
 			if (Math.abs(dx) > Math.abs(dy) * 1.1) {
 				g.locked = "x"
-				// Reset startX slightly so there is no 6px jump when locking
 				g.startX = e.clientX
 				g.lastX = e.clientX
 				g.lastTime = performance.now()
@@ -195,21 +208,16 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 			const now = performance.now()
 			const dt = now - g.lastTime
 			if (dt >= 4) {
-				const instV = ((e.clientX - g.lastX) / dt) * 1000 // px/s
-				g.velocity = g.velocity * 0.45 + instV * 0.55
+				const instV = ((e.clientX - g.lastX) / dt) * 1000
+				g.velocityPx = g.velocityPx * 0.45 + instV * 0.55
 				g.lastX = e.clientX
 				g.lastTime = now
 			}
 
-			const width = window.innerWidth
-			let nextX = g.startTranslate + (e.clientX - g.startX)
-			if (nextX > 0) {
-				nextX = rubberband(nextX, width * 0.22)
-			} else if (nextX < -width) {
-				nextX = -width + rubberband(nextX + width, width * 0.22)
-			}
-			physRef.current.x = nextX
-			renderTrack(nextX)
+			const width = window.innerWidth || 1
+			const nextPos = g.startPos - (e.clientX - g.startX) / width
+			physRef.current.pos = nextPos
+			renderSlides(nextPos)
 		}
 	}
 
@@ -219,33 +227,32 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 		gestureRef.current = null
 
 		if (g.locked !== "x") {
-			// If we interrupted a spring on pointerDown without dragging horizontally, finish settling
-			const targetX = isDesk ? 0 : -window.innerWidth
-			if (Math.abs(physRef.current.x - targetX) > 1) {
-				startSpring(targetX, 0)
+			const nearest = Math.round(physRef.current.pos)
+			if (Math.abs(physRef.current.pos - nearest) > 0.002) {
+				startSpring(nearest, 0)
 			}
 			return
 		}
 
-		const width = window.innerWidth
-		const currentX = physRef.current.x
-		// If finger rested for >90ms before lifting, treat release velocity as 0
-		const releaseVelocity = performance.now() - g.lastTime > 90 ? 0 : g.velocity
+		const width = window.innerWidth || 1
+		const releaseVelocityPx = performance.now() - g.lastTime > 90 ? 0 : g.velocityPx
+		const velocitySlides = -releaseVelocityPx / width
 
-		// Project momentum gently (iOS UIScrollView feel)
-		const projectedX = currentX + releaseVelocity * 0.22
-		const wantAdmin = projectedX < -width * 0.45
-		const targetX = wantAdmin ? -width : 0
+		// Project momentum and clamp to at most ±1 slide per gesture for composed navigation
+		const projected = physRef.current.pos + velocitySlides * 0.24
+		let targetPos = Math.round(projected)
+		if (targetPos > g.baseIndex + 1) targetPos = g.baseIndex + 1
+		if (targetPos < g.baseIndex - 1) targetPos = g.baseIndex - 1
 
-		// Start velocity-preserving spring BEFORE calling navigate() so React re-render never hitches
-		startSpring(targetX, releaseVelocity)
+		startSpring(targetPos, velocitySlides)
 
-		if (wantAdmin && isDesk) {
-			navigate(getPagePath($router, "home"))
-		} else if (!wantAdmin && !isDesk) {
-			navigate(getPagePath($router, "desk"))
+		const nextIdx = wrapIndex(targetPos, count)
+		if (nextIdx !== activeIndex) {
+			onIndexChange(nextIdx)
 		}
 	}
+
+	const isClock = activeIndex === clockIndex
 
 	return (
 		<div
@@ -253,13 +260,40 @@ export function SwipePager({ deskPane, adminPane }: SwipePagerProps) {
 			onPointerMove={onPointerMove}
 			onPointerUp={onPointerUp}
 			onPointerCancel={onPointerUp}
-			className="h-dvh w-screen overflow-hidden"
+			className="relative h-dvh w-screen overflow-hidden bg-background"
 			style={{ touchAction: "pan-y" }}
 		>
-			<div ref={trackRef} className="flex h-full w-[200vw] will-change-transform">
-				<div className="h-dvh w-screen shrink-0 overflow-hidden">{deskPane}</div>
-				<div className="h-dvh w-screen shrink-0 overflow-x-hidden overflow-y-auto overscroll-contain">{adminPane}</div>
-			</div>
+			{slides.map((slide, idx) => (
+				<div
+					key={slide.id}
+					ref={(el) => {
+						slideRefs.current[idx] = el
+					}}
+					className="absolute inset-0 h-dvh w-screen overflow-hidden will-change-transform"
+					style={{ visibility: idx === activeIndex ? "visible" : "hidden" }}
+				>
+					{slide.content}
+				</div>
+			))}
+
+			{/* Glassmorphism Clock FAB on all non-clock pages */}
+			<button
+				type="button"
+				onClick={() => onIndexChange(clockIndex)}
+				aria-label="Back to Clock"
+				data-swipe-ignore="true"
+				className={cn(
+					"fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40",
+					"flex size-12 items-center justify-center rounded-full",
+					"border border-white/[0.18] bg-white/[0.08] text-[#f5f4f0] backdrop-blur-2xl",
+					"shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22)]",
+					"cursor-pointer select-none touch-manipulation transition-[transform,opacity,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+					"active:scale-90 active:bg-white/[0.16]",
+					isClock ? "pointer-events-none scale-75 opacity-0" : "scale-100 opacity-100"
+				)}
+			>
+				<ClockIcon className="size-5 stroke-[1.75]" />
+			</button>
 		</div>
 	)
 }

@@ -2,15 +2,14 @@ import "./index.css"
 import { i18n } from "@lingui/core"
 import { I18nProvider } from "@lingui/react"
 import { useStore } from "@nanostores/react"
+import { getPagePath } from "@nanostores/router"
 import { DirectionProvider } from "@radix-ui/react-direction"
-// import { Suspense, lazy, useEffect, StrictMode } from "react"
-import { lazy, memo, Suspense, useCallback, useEffect, useState } from "react"
+import { lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useMemo, useState } from "react"
 import ReactDOM from "react-dom/client"
-import Navbar from "@/components/navbar.tsx"
-import { $router } from "@/components/router.tsx"
+import { $router, navigate } from "@/components/router.tsx"
 import Settings from "@/components/routes/settings/layout.tsx"
 import { AppErrorBoundary, ConnectionErrorPage, NotFoundPage } from "@/components/status-pages.tsx"
-import { SwipePager } from "@/components/swipe-navigator.tsx"
+import { SwipePager, type SwipeSlide } from "@/components/swipe-navigator.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
 import { Toaster } from "@/components/ui/toaster.tsx"
 import { alertManager } from "@/lib/alerts"
@@ -31,66 +30,68 @@ import type { BeszelInfo, UpdateInfo } from "./types"
 const Home = lazy(() => import("@/components/routes/home.tsx"))
 const Desk = lazy(() => import("@/components/routes/desk.tsx"))
 const Containers = lazy(() => import("@/components/routes/containers.tsx"))
-const Proxmox = lazy(() => import("@/components/routes/proxmox.tsx"))
 const Smart = lazy(() => import("@/components/routes/smart.tsx"))
 const Monitors = lazy(() => import("@/components/routes/monitors.tsx"))
 const SystemDetail = lazy(() => import("@/components/routes/system.tsx"))
 const CopyToClipboardDialog = lazy(() => import("@/components/copy-to-clipboard.tsx"))
 const ActiveAlerts = lazy(() => import("@/components/active-alerts.tsx").then((m) => ({ default: m.ActiveAlerts })))
 
-const App = memo(() => {
-	const page = useStore($router)
+const SWIPE_ROUTES = ["desk", "home", "containers", "smart", "monitors", "settings"] as const
 
+function routeToSlideIndex(route: string | undefined): number {
+	switch (route) {
+		case "desk":
+			return 0
+		case "home":
+		case "system":
+			return 1
+		case "containers":
+			return 2
+		case "smart":
+			return 3
+		case "monitors":
+			return 4
+		case "settings":
+			return 5
+		default:
+			return 0
+	}
+}
+
+const PageFrame = memo(function PageFrame({ layoutWidth, children }: { layoutWidth: number; children: ReactNode }) {
+	return (
+		<div
+			style={{ "--container": `${layoutWidth}px` } as React.CSSProperties}
+			className="flex h-dvh w-screen flex-col overflow-hidden bg-background pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+		>
+			<div className="container flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-hide">
+				<Suspense>{children}</Suspense>
+			</div>
+		</div>
+	)
+})
+
+const DataBootstrap = memo(() => {
 	useEffect(() => {
-		// change auth store on auth change
 		const unsubscribeAuth = pb.authStore.onChange(() => {
 			$authenticated.set(pb.authStore.isValid)
 		})
-		// get general info for authenticated users, such as public key and version
 		pb.send<BeszelInfo>("/api/beszel/info", {}).then((data) => {
 			$publicKey.set(data.key)
-			// check for updates if enabled
 			if (data.cu && isAdmin()) {
 				pb.send<UpdateInfo>("/api/beszel/update", {}).then($newVersion.set)
 			}
 		})
-		// get user settings
 		updateUserSettings()
-		// need to get system list before alerts
 		systemsManager.init()
-		systemsManager
-			// get current systems list
-			.refresh()
-			// subscribe to new system updates
-			.then(systemsManager.subscribe)
-			// get current alerts
-			.then(alertManager.refresh)
-			// subscribe to new alert updates
-			.then(alertManager.subscribe)
+		systemsManager.refresh().then(systemsManager.subscribe).then(alertManager.refresh).then(alertManager.subscribe)
 		return () => {
 			unsubscribeAuth()
 			alertManager.unsubscribe()
 			systemsManager.unsubscribe()
 		}
 	}, [])
-
-	if (!page) {
-		return <NotFoundPage />
-	} else if (page.route === "home" || page.route === "desk") {
-		return <Home />
-	} else if (page.route === "system") {
-		return <SystemDetail id={page.params.id} />
-	} else if (page.route === "containers") {
-		return <Containers />
-	} else if (page.route === "proxmox") {
-		return <Proxmox />
-	} else if (page.route === "smart") {
-		return <Smart />
-	} else if (page.route === "monitors") {
-		return <Monitors />
-	} else if (page.route === "settings") {
-		return <Settings />
-	}
+	return null
 })
 
 const Layout = () => {
@@ -101,6 +102,9 @@ const Layout = () => {
 	const { layoutWidth } = useStore($userSettings, { keys: ["layoutWidth"] })
 	const [connectError, setConnectError] = useState<string | null>(null)
 	const [retrying, setRetrying] = useState(false)
+
+	const widthVal = layoutWidth ?? defaultLayoutWidth
+	const activeIndex = routeToSlideIndex(page?.route)
 
 	useEffect(() => {
 		document.documentElement.dir = direction
@@ -160,45 +164,81 @@ const Layout = () => {
 		}
 	}, [])
 
+	const handleIndexChange = useCallback((idx: number) => {
+		const route = SWIPE_ROUTES[idx] ?? "desk"
+		if (route === "settings") {
+			navigate(getPagePath($router, "settings", { name: "general" }))
+		} else {
+			navigate(getPagePath($router, route))
+		}
+	}, [])
+
+	const systemId = page?.route === "system" ? page.params.id : null
+
+	// Mount only active slide + immediate circular neighbors to keep iOS Safari RAM minimal
+	const slides: SwipeSlide[] = useMemo(() => {
+		const n = SWIPE_ROUTES.length
+		const prevIdx = (activeIndex - 1 + n) % n
+		const nextIdx = (activeIndex + 1) % n
+		const isNear = (idx: number) => idx === activeIndex || idx === prevIdx || idx === nextIdx
+
+		return [
+			{
+				id: "desk",
+				content: (
+					<Suspense>
+						<Desk />
+					</Suspense>
+				),
+			},
+			{
+				id: "home",
+				content: (
+					<PageFrame layoutWidth={widthVal}>
+						<ActiveAlerts className="mb-3" />
+						{systemId ? <SystemDetail id={systemId} /> : isNear(1) ? <Home /> : null}
+					</PageFrame>
+				),
+			},
+			{
+				id: "containers",
+				content: <PageFrame layoutWidth={widthVal}>{isNear(2) ? <Containers /> : null}</PageFrame>,
+			},
+			{
+				id: "smart",
+				content: <PageFrame layoutWidth={widthVal}>{isNear(3) ? <Smart /> : null}</PageFrame>,
+			},
+			{
+				id: "monitors",
+				content: <PageFrame layoutWidth={widthVal}>{isNear(4) ? <Monitors /> : null}</PageFrame>,
+			},
+			{
+				id: "settings",
+				content: <PageFrame layoutWidth={widthVal}>{isNear(5) ? <Settings /> : null}</PageFrame>,
+			},
+		]
+	}, [widthVal, systemId, activeIndex])
+
 	return (
 		<DirectionProvider dir={direction}>
 			{!authenticated ? (
 				connectError ? (
 					<ConnectionErrorPage message={connectError} retrying={retrying} onRetry={tryAutoAuth} />
 				) : (
-					<div className="min-h-dvh w-screen bg-black" />
+					<div className="h-dvh w-screen bg-black" />
 				)
+			) : !page ? (
+				<NotFoundPage />
 			) : (
-				<SwipePager
-					deskPane={
+				<>
+					<DataBootstrap />
+					<SwipePager slides={slides} activeIndex={activeIndex} onIndexChange={handleIndexChange} clockIndex={0} />
+					{copyContent && (
 						<Suspense>
-							<Desk />
+							<CopyToClipboardDialog content={copyContent} />
 						</Suspense>
-					}
-					adminPane={
-						<div
-							style={{ "--container": `${layoutWidth ?? defaultLayoutWidth}px` } as React.CSSProperties}
-							className="min-h-dvh bg-background pt-[env(safe-area-inset-top)] pb-[max(1.5rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
-						>
-							<div className="container">
-								<Navbar />
-							</div>
-							<div className="container relative">
-								<Suspense>
-									<ActiveAlerts className="mb-4" />
-								</Suspense>
-								<div key={page?.route === "desk" ? "home" : page?.route} className="app-page-enter">
-									<App />
-								</div>
-								{copyContent && (
-									<Suspense>
-										<CopyToClipboardDialog content={copyContent} />
-									</Suspense>
-								)}
-							</div>
-						</div>
-					}
-				/>
+					)}
+				</>
 			)}
 		</DirectionProvider>
 	)
@@ -206,7 +246,6 @@ const Layout = () => {
 
 const I18nApp = () => {
 	useEffect(() => {
-		// Activate a locale so I18nProvider can mount App and load the account settings.
 		dynamicActivate(getLocale())
 	}, [])
 
@@ -222,10 +261,4 @@ const I18nApp = () => {
 	)
 }
 
-ReactDOM.createRoot(document.getElementById("app") as HTMLElement).render(
-	// strict mode in dev mounts / unmounts components twice
-	// and breaks the clipboard dialog
-	//<StrictMode>
-	<I18nApp />
-	//</StrictMode>
-)
+ReactDOM.createRoot(document.getElementById("app") as HTMLElement).render(<I18nApp />)
