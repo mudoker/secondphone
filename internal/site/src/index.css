@@ -43,34 +43,34 @@
 
 .dark {
 	color-scheme: dark;
-	--background: #050608;
-	--foreground: #f4f6fb;
-	--card: #0b0d12;
-	--card-foreground: #f4f6fb;
-	--popover: #0e1118;
-	--popover-foreground: #f4f6fb;
-	--primary: #f8fafc;
-	--primary-foreground: #07090e;
-	--secondary: #141822;
-	--secondary-foreground: #e5e9f2;
-	--muted: #12151e;
-	--muted-foreground: #8b95a7;
-	--accent: #171c28;
-	--accent-foreground: #f8fafc;
-	--destructive: #f43f5e;
-	--destructive-foreground: #fff1f2;
+	--background: #000000;
+	--foreground: #f5f4f0;
+	--card: #08080a;
+	--card-foreground: #f5f4f0;
+	--popover: #0c0c0f;
+	--popover-foreground: #f5f4f0;
+	--primary: #f5f4f0;
+	--primary-foreground: #050506;
+	--secondary: #121215;
+	--secondary-foreground: #e6e4de;
+	--muted: #111114;
+	--muted-foreground: #84837e;
+	--accent: #16161a;
+	--accent-foreground: #f5f4f0;
+	--destructive: #d46a5a;
+	--destructive-foreground: #fff5f3;
 	--border: rgba(255, 255, 255, 0.085);
 	--input: rgba(255, 255, 255, 0.14);
-	--ring: #38bdf8;
-	--table-header: #0e1118;
+	--ring: #d8c39e;
+	--table-header: #0b0b0d;
 	--radius: 0.9rem;
-	--chart-1: #38bdf8;
-	--chart-2: #34d399;
-	--chart-3: #fbbf24;
-	--chart-4: #a78bfa;
-	--chart-5: #fb7185;
-	--chart-saturation: 72%;
-	--chart-lightness: 58%;
+	--chart-1: #d8c39e;
+	--chart-2: #a8a69e;
+	--chart-3: #8c7a5b;
+	--chart-4: #6e6d68;
+	--chart-5: #d46a5a;
+	--chart-saturation: 28%;
+	--chart-lightness: 65%;
 }
 
 @theme inline {
@@ -183,10 +183,7 @@
 	}
 
 	.dark body {
-		background-image:
-			radial-gradient(55% 32% at 50% -6%, rgba(56, 189, 248, 0.085), transparent 72%),
-			radial-gradient(40% 28% at 92% 4%, rgba(52, 211, 153, 0.05), transparent 70%);
-		background-attachment: fixed;
+		background-image: none;
 	}
 
 	@keyframes appPageEnter {

@@ -81,18 +81,6 @@ export default function Navbar() {
 
 			{/* mobile menu */}
 			<div className="ms-auto flex items-center gap-1 text-xl md:hidden">
-				<Link
-					href={getPagePath($router, "desk")}
-					className={cn(
-						buttonVariants({ variant: "outline", size: "sm" }),
-						"h-8 gap-1.5 rounded-full border-sky-400/30 bg-sky-400/10 px-3 text-xs font-semibold text-sky-600 dark:text-sky-300"
-					)}
-					aria-label="Desk Display"
-				>
-					<span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-					<ClockIcon className="h-3.5 w-3.5" strokeWidth={2} />
-					<span>Desk</span>
-				</Link>
 				<ModeToggle />
 				<Button variant="ghost" size="icon" onClick={() => setCommandPaletteOpen(true)}>
 					<SearchIcon className="h-[1.2rem] w-[1.2rem]" />
@@ -176,19 +164,14 @@ export default function Navbar() {
 					<TooltipTrigger asChild>
 						<Link
 							href={getPagePath($router, "desk")}
-							className={cn(
-								buttonVariants({ variant: "outline", size: "sm" }),
-								"me-2 h-8 gap-1.5 rounded-full border-sky-400/30 bg-sky-400/10 px-3 text-xs font-semibold text-sky-600 dark:text-sky-300 hover:bg-sky-400/20"
-							)}
+							className={cn(buttonVariants({ variant: "ghost", size: "icon" }))}
 							aria-label="Desk Display"
 							onMouseEnter={runOnce(() => import("@/components/routes/desk"))}
 						>
-							<span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
-							<ClockIcon className="h-3.5 w-3.5" strokeWidth={2} />
-							<span>Desk</span>
+							<ClockIcon className="h-[1.15rem] w-[1.15rem]" strokeWidth={1.6} />
 						</Link>
 					</TooltipTrigger>
-					<TooltipContent>Always-On StandBy Desk</TooltipContent>
+					<TooltipContent>StandBy Desk</TooltipContent>
 				</Tooltip>
 				<Tooltip>
 					<TooltipTrigger asChild>
