@@ -12,7 +12,7 @@ import {
 import type { SystemInfo, SystemRecord } from "@/types"
 import { SystemStatus } from "./enums"
 
-const COLLECTION = pb.collection<SystemRecord>("systems")
+const getCollection = () => pb.collection<SystemRecord>("systems")
 const FIELDS_DEFAULT = "id,name,host,port,info,status"
 
 let initialized = false
@@ -142,7 +142,7 @@ export function init() {
 /** Fetch systems from collection */
 async function fetchSystems(): Promise<SystemRecord[]> {
 	try {
-		return await COLLECTION.getFullList({ sort: "+name", fields: FIELDS_DEFAULT })
+		return await getCollection().getFullList({ sort: "+name", fields: FIELDS_DEFAULT })
 	} catch (error) {
 		console.error("Failed to fetch systems:", error)
 		return []
@@ -207,7 +207,7 @@ const actionFns: Record<string, (system: SystemRecord) => void> = {
 /** Subscribe to real-time system updates from the collection */
 export async function subscribe() {
 	try {
-		unsub = await COLLECTION.subscribe("*", ({ action, record }) => actionFns[action]?.(record), {
+		unsub = await getCollection().subscribe("*", ({ action, record }) => actionFns[action]?.(record), {
 			fields: FIELDS_DEFAULT,
 		})
 	} catch (error) {
