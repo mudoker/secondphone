@@ -317,6 +317,10 @@ a,
 	font-optical-sizing: auto;
 }
 
+.desk-surface[data-dimmed="true"] {
+	background-image: none;
+}
+
 .desk-surface[data-night="true"] {
 	--desk-ink: #d46a5a;
 	--desk-muted: rgba(212, 106, 90, 0.48);

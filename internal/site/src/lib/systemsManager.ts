@@ -21,9 +21,17 @@ let unsub: (() => void) | undefined | void
 const rtUnsubs = new Map<string, () => void>()
 const rtLastPush = new Map<string, number>()
 let visibilityBound = false
+let lowPowerMode = false
 
 const MAX_RT_SYSTEMS = 4
-const RT_THROTTLE_MS = 1500
+const RT_THROTTLE_MS = 2000
+
+/** Pause 1s rt_metrics stream in dimmed AOD so iPhone Wi-Fi radio enters sleep mode */
+export function setRealtimeLowPower(enabled: boolean) {
+	if (lowPowerMode === enabled) return
+	lowPowerMode = enabled
+	syncRealtimeMetrics()
+}
 
 function stopRealtimeMetrics() {
 	for (const fn of rtUnsubs.values()) {
@@ -35,7 +43,7 @@ function stopRealtimeMetrics() {
 }
 
 function syncRealtimeMetrics() {
-	if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+	if (lowPowerMode || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
 		stopRealtimeMetrics()
 		return
 	}

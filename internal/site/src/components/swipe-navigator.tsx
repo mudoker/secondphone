@@ -73,7 +73,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 	} | null>(null)
 
 	const renderSlides = useCallback(
-		(pos: number) => {
+		(pos: number, moving = true) => {
 			const width = window.innerWidth || 1
 			for (let i = 0; i < count; i++) {
 				const el = slideRefs.current[i]
@@ -83,10 +83,12 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 				if (Math.abs(rel) <= 1.02) {
 					el.style.visibility = "visible"
 					el.style.pointerEvents = Math.abs(rel) < 0.05 ? "auto" : "none"
+					el.style.willChange = moving ? "transform" : "auto"
 					el.style.transform = `translate3d(${rel * width}px, 0, 0)`
 				} else {
 					el.style.visibility = "hidden"
 					el.style.pointerEvents = "none"
+					el.style.willChange = "auto"
 				}
 			}
 		},
@@ -126,7 +128,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 					p.targetPos = canonical
 					p.v = 0
 					p.rafId = 0
-					renderSlides(p.pos)
+					renderSlides(p.pos, false)
 					if (p.pendingIndex !== null) {
 						const commitIdx = p.pendingIndex
 						p.pendingIndex = null
@@ -152,7 +154,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 			p.pos = activeIndex
 			p.targetPos = activeIndex
 			p.v = 0
-			renderSlides(activeIndex)
+			renderSlides(activeIndex, false)
 		} else if (!gestureRef.current && wrapIndex(Math.round(p.targetPos), count) !== activeIndex) {
 			// Take shortest circular path to activeIndex
 			let delta = wrapIndex(activeIndex - p.pos, count)
@@ -272,7 +274,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 					ref={(el) => {
 						slideRefs.current[idx] = el
 					}}
-					className="absolute inset-0 isolate h-dvh w-screen overflow-hidden bg-background will-change-transform"
+					className="absolute inset-0 isolate h-dvh w-screen overflow-hidden bg-background"
 					style={{ contain: "layout paint" }}
 				>
 					{slide.content}

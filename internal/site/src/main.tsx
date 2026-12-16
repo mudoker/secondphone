@@ -156,7 +156,7 @@ const Layout = () => {
 				.catch(() => {})
 		}
 
-		const id = window.setInterval(checkUpdate, 45_000)
+		const id = window.setInterval(checkUpdate, 600_000)
 		document.addEventListener("visibilitychange", checkUpdate)
 		return () => {
 			window.clearInterval(id)

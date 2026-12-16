@@ -17,6 +17,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { $router, navigate, prependBasePath } from "@/components/router"
 import { Unit } from "@/lib/enums"
 import { $alerts, $systems, $userSettings } from "@/lib/stores"
+import { setRealtimeLowPower } from "@/lib/systemsManager"
 import { cn } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
@@ -338,8 +339,13 @@ export default memo(function DeskView() {
 	} | null>(null)
 
 	const { awake, videoRef } = useKeepAwake()
-	const isDimmed = useIdleDim(notesOpen, 60_000)
+	const isDimmed = useIdleDim(notesOpen, 45_000)
 	const [shiftX, shiftY] = useOledPixelShift()
+
+	useEffect(() => {
+		setRealtimeLowPower(isDimmed)
+		return () => setRealtimeLowPower(false)
+	}, [isDimmed])
 
 	useEffect(() => {
 		const onOnline = () => setIsOffline(false)
@@ -553,12 +559,13 @@ export default memo(function DeskView() {
 		<div
 			className="desk-surface relative flex flex-col justify-between overflow-x-hidden overflow-y-auto landscape:overflow-hidden"
 			data-night={night ? "true" : "false"}
+			data-dimmed={isDimmed ? "true" : "false"}
 		>
 			{/* 32x32 silent-AAC baseline video loop at 1% opacity on OLED black for iOS HTTP keep-awake */}
 			{/* biome-ignore lint/a11y/useMediaCaption: silent keep-awake video for iOS display assertion */}
 			<video
 				ref={videoRef}
-				src={prependBasePath("/static/wake.mp4?v=2")}
+				src={prependBasePath("/static/wake.mp4?v=3")}
 				loop
 				playsInline
 				preload="auto"
@@ -574,7 +581,7 @@ export default memo(function DeskView() {
 				)}
 				style={{
 					transform: `translate3d(${shiftX}px, ${shiftY}px, 0)`,
-					opacity: isDimmed ? 0.28 : night ? 0.78 : 1,
+					opacity: isDimmed ? 0.24 : night ? 0.78 : 1,
 					transition: isDimmed
 						? "transform 1.2s ease-in-out, opacity 900ms ease"
 						: "transform 1.2s ease-in-out, opacity 240ms cubic-bezier(0.23, 1, 0.32, 1)",
