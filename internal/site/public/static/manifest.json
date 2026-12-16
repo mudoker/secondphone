@@ -1,5 +1,6 @@
 {
-	"name": "Beszel",
+	"name": "Second Phone",
+	"short_name": "Second Phone",
 	"icons": [
 		{
 			"src": "icon.png",
@@ -7,8 +8,9 @@
 			"type": "image/png"
 		}
 	],
-  "start_url": "../",
+	"start_url": "../desk",
 	"display": "standalone",
-	"background_color": "#202225",
-	"theme_color": "#202225"
+	"orientation": "landscape",
+	"background_color": "#000000",
+	"theme_color": "#000000"
 }
