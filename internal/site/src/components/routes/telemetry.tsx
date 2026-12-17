@@ -9,11 +9,10 @@ import {
 	NetworkIcon,
 	ThermometerIcon,
 } from "lucide-react"
-import { atom } from "nanostores"
 import { memo, useEffect, useId, useMemo } from "react"
 import { GpuIcon } from "@/components/ui/icons"
 import { SystemStatus } from "@/lib/enums"
-import { $chartTime, $systems, $systemsLoaded } from "@/lib/stores"
+import { $chartTime, $liveWindow, $systems, $systemsLoaded, LIVE_WINDOWS, setLiveWindow } from "@/lib/stores"
 import { cn, formatBytes, secondsToUptimeString, toFixedFloat } from "@/lib/utils"
 import type { ChartData, ContainerStats, GPUData } from "@/types"
 import { ContainerCpuChart, CpuChart } from "./system/charts/cpu-charts"
@@ -28,33 +27,6 @@ import { WiFiChart } from "./system/charts/wifi-chart"
 import { useSystemData } from "./system/use-system-data"
 
 export type TelemetrySection = "core" | "memory" | "io" | "thermal" | "gpu" | "apps"
-
-type LiveWindow = "RT" | "10s" | "30s" | "1m" | "5m"
-const LIVE_WINDOWS: readonly { id: LiveWindow; label: string; seconds: number }[] = [
-	{ id: "RT", label: "RT", seconds: 20 },
-	{ id: "10s", label: "10s", seconds: 10 },
-	{ id: "30s", label: "30s", seconds: 30 },
-	{ id: "1m", label: "1m", seconds: 60 },
-	{ id: "5m", label: "5m", seconds: 300 },
-]
-const LIVE_WINDOW_KEY = "sp-telemetry-window"
-
-function loadSavedWindow(): LiveWindow {
-	try {
-		const raw = localStorage.getItem(LIVE_WINDOW_KEY)
-		if (raw === "RT" || raw === "10s" || raw === "30s" || raw === "1m" || raw === "5m") return raw
-	} catch {}
-	return "RT"
-}
-
-const $liveWindow = atom<LiveWindow>(typeof window !== "undefined" ? loadSavedWindow() : "RT")
-
-function setLiveWindow(next: LiveWindow) {
-	$liveWindow.set(next)
-	try {
-		localStorage.setItem(LIVE_WINDOW_KEY, next)
-	} catch {}
-}
 
 const SECTION_META: Record<TelemetrySection, { title: string; icon: React.ElementType }> = {
 	core: { title: "Core & CPU", icon: CpuIcon },

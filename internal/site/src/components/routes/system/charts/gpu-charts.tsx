@@ -115,9 +115,9 @@ export function GpuCharts({
 }) {
 	const gpuIds = Object.keys(lastGpus)
 	return (
-		<div className="grid gap-4">
+		<div className="grid gap-3">
 			{(children || hasGpuEnginesData) && (
-				<div className="grid xl:grid-cols-2 gap-4">
+				<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 					{children}
 					{hasGpuEnginesData && (
 						<ChartCard
@@ -133,9 +133,23 @@ export function GpuCharts({
 				</div>
 			)}
 			{gpuIds.length > 0 && (
-				<div className="grid xl:grid-cols-2 gap-4">
+				<div className="grid landscape:grid-cols-2 lg:grid-cols-2 gap-3">
 					{gpuIds.map((id) => {
 						const gpu = lastGpus[id] as GPUData
+						let maxUsedVram = 0
+						for (const rec of chartData.systemStats) {
+							const mu = rec.stats?.g?.[id]?.mu ?? 0
+							if (mu > maxUsedVram) maxUsedVram = mu
+						}
+						const totalVram = gpu.mt ?? 0
+						const dynamicVramMax =
+							maxUsedVram > 0
+								? Math.min(totalVram > 0 ? totalVram : Number.POSITIVE_INFINITY, Math.max(maxUsedVram * 1.25, 64))
+								: totalVram
+						const totalVramFmt = totalVram > 0 ? formatBytes(totalVram, false, Unit.Bytes, true) : null
+						const totalVramLabel = totalVramFmt
+							? `${toFixedFloat(totalVramFmt.value, totalVramFmt.value >= 10 ? 0 : 1)} ${totalVramFmt.unit}`
+							: null
 						return (
 							<Fragment key={id}>
 								<ChartCard
@@ -159,12 +173,16 @@ export function GpuCharts({
 									/>
 								</ChartCard>
 
-								{(gpu.mt ?? 0) > 0 && (
+								{totalVram > 0 && (
 									<ChartCard
 										empty={dataEmpty}
 										grid={grid}
 										title={`${gpu.n} VRAM`}
-										description={t`Precise utilization at the recorded time`}
+										description={
+											totalVramLabel
+												? `${t`Precise utilization at the recorded time`} · ${totalVramLabel} total`
+												: t`Precise utilization at the recorded time`
+										}
 									>
 										<AreaChartDefault
 											chartData={chartData}
@@ -176,7 +194,7 @@ export function GpuCharts({
 													opacity: 0.25,
 												},
 											]}
-											max={gpu.mt}
+											max={dynamicVramMax}
 											tickFormatter={(val) => {
 												const { value, unit } = formatBytes(val, false, Unit.Bytes, true)
 												return `${toFixedFloat(value, value >= 10 ? 0 : 1)} ${unit}`

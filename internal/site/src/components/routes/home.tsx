@@ -16,7 +16,7 @@ import { memo, useEffect, useId, useRef, useState } from "react"
 import { $router, navigate } from "@/components/router"
 import { pb } from "@/lib/api"
 import { SystemStatus, Unit } from "@/lib/enums"
-import { $systems, $systemsLoaded, $userSettings } from "@/lib/stores"
+import { $liveWindow, $systems, $systemsLoaded, $userSettings, LIVE_WINDOWS } from "@/lib/stores"
 import { cn, formatBytes, secondsToUptimeString } from "@/lib/utils"
 import type { SystemRecord } from "@/types"
 
@@ -31,7 +31,7 @@ function getBarColor(pct: number): string {
 	return "rgba(245, 244, 240, 0.78)" // warm ivory default
 }
 
-const SPARK_POINTS = 24
+const MAX_SPARK_POINTS = 300
 
 const MiniSparkline = memo(function MiniSparkline({ samples, color }: { samples: number[]; color: string }) {
 	const gradId = useId()
@@ -176,7 +176,9 @@ export default memo(function Home() {
 	const systems = useStore($systems)
 	const systemsLoaded = useStore($systemsLoaded)
 	const userSettings = useStore($userSettings)
+	const liveWindow = useStore($liveWindow)
 	const [selectedId, setSelectedId] = useState<string | null>(null)
+	const windowPoints = LIVE_WINDOWS.find((w) => w.id === liveWindow)?.seconds ?? 20
 
 	useEffect(() => {
 		document.title = `${t`Overview`} / Second Phone`
@@ -193,7 +195,7 @@ export default memo(function Home() {
 		if (!sysId || seededRef.current.has(sysId)) return
 		seededRef.current.add(sysId)
 		pb.collection("system_stats")
-			.getList(1, SPARK_POINTS, {
+			.getList(1, 30, {
 				filter: pb.filter("system={:id} && type='1m'", { id: sysId }),
 				sort: "-created",
 				fields: "stats",
@@ -246,7 +248,7 @@ export default memo(function Home() {
 			hist.ram.push(ramVal)
 			hist.gpu.push(gpuVal)
 			hist.disk.push(diskVal)
-			if (hist.cpu.length > SPARK_POINTS) {
+			if (hist.cpu.length > MAX_SPARK_POINTS) {
 				hist.cpu.shift()
 				hist.ram.shift()
 				hist.gpu.shift()
@@ -289,7 +291,13 @@ export default memo(function Home() {
 	const batteryPct = batLevel !== undefined ? `${Math.round(batLevel)}%` : null
 	const batteryCharging = batLevel !== undefined && info.bat?.[1] === 1
 	const uptimeStr = info.u ? secondsToUptimeString(info.u) : "—"
-	const hist = historyRef.current[activeSystem.id] ?? { cpu: [cpu], ram: [ram], gpu: [gpuOrLoad], disk: [disk] }
+	const rawHist = historyRef.current[activeSystem.id] ?? { cpu: [cpu], ram: [ram], gpu: [gpuOrLoad], disk: [disk] }
+	const hist = {
+		cpu: rawHist.cpu.slice(-windowPoints),
+		ram: rawHist.ram.slice(-windowPoints),
+		gpu: rawHist.gpu.slice(-windowPoints),
+		disk: rawHist.disk.slice(-windowPoints),
+	}
 
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col justify-between gap-3 py-1">
