@@ -1,13 +1,21 @@
 import { useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
-import { ActivityIcon, ContainerIcon, CpuIcon, HardDriveIcon, NetworkIcon, ThermometerIcon } from "lucide-react"
-import { memo, useEffect, useMemo, useState } from "react"
+import {
+	ActivityIcon,
+	ContainerIcon,
+	CpuIcon,
+	HardDriveIcon,
+	MemoryStickIcon,
+	NetworkIcon,
+	ThermometerIcon,
+} from "lucide-react"
+import { memo, useEffect, useMemo } from "react"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
 import { GpuIcon } from "@/components/ui/icons"
 import { SystemStatus } from "@/lib/enums"
 import { $systems, $systemsLoaded } from "@/lib/stores"
 import { cn, formatBytes, secondsToUptimeString, toFixedFloat } from "@/lib/utils"
-import type { GPUData } from "@/types"
+import type { ChartData, ContainerStats, GPUData } from "@/types"
 import { ContainerCpuChart, CpuChart } from "./system/charts/cpu-charts"
 import { ExtraFsCharts, RootDiskCharts } from "./system/charts/disk-charts"
 import { GpuCharts, GpuPowerChart } from "./system/charts/gpu-charts"
@@ -19,12 +27,80 @@ import { TcpConnectionsChart } from "./system/charts/tcp-connections-chart"
 import { WiFiChart } from "./system/charts/wifi-chart"
 import { useSystemData } from "./system/use-system-data"
 
-type TelemetrySection = "core" | "network" | "thermal" | "gpu" | "containers" | "all"
+export type TelemetrySection = "core" | "memory" | "io" | "thermal" | "gpu" | "apps"
 
-const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
+const SECTION_META: Record<TelemetrySection, { title: string; icon: React.ElementType }> = {
+	core: { title: "Core & CPU", icon: CpuIcon },
+	memory: { title: "Memory & Swap", icon: MemoryStickIcon },
+	io: { title: "Network & Disk", icon: NetworkIcon },
+	thermal: { title: "Thermal & Power", icon: ThermometerIcon },
+	gpu: { title: "Graphics & GPU", icon: GpuIcon },
+	apps: { title: "Apps & Workloads", icon: ContainerIcon },
+}
+
+/** Lightweight monochrome live usage bars for top running apps/containers (no tables) */
+const LiveWorkloadsStrip = memo(function LiveWorkloadsStrip({
+	containerData,
+}: {
+	containerData: ChartData["containerData"]
+}) {
+	const items = useMemo(() => {
+		const latest = containerData.at(-1)
+		if (!latest) return []
+		const list: { name: string; cpu: number; memMb: number }[] = []
+		for (const [key, val] of Object.entries(latest)) {
+			if (key === "created" || !val || typeof val !== "object") continue
+			const stats = val as ContainerStats
+			list.push({
+				name: stats.n || key,
+				cpu: Number.isFinite(stats.c) ? stats.c : 0,
+				memMb: Number.isFinite(stats.m) ? stats.m : 0,
+			})
+		}
+		return list.sort((a, b) => b.memMb - a.memMb || b.cpu - a.cpu).slice(0, 8)
+	}, [containerData])
+
+	if (!items.length) return null
+
+	const maxMem = Math.max(1, ...items.map((i) => i.memMb))
+
+	return (
+		<section className="rounded-2xl border border-white/[0.07] bg-[#070709] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:px-4">
+			<div className="mb-2.5 flex items-center justify-between">
+				<h3 className="text-xs font-medium uppercase tracking-[0.12em] text-foreground/90">Live App Usage</h3>
+				<span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60 tabular-nums">
+					{items.length} active
+				</span>
+			</div>
+			<div className="grid grid-cols-1 gap-x-5 gap-y-2 landscape:grid-cols-2 lg:grid-cols-2">
+				{items.map((app) => {
+					const memPct = Math.max(3, Math.min(100, (app.memMb / maxMem) * 100))
+					const memLabel = app.memMb >= 1024 ? `${(app.memMb / 1024).toFixed(2)} GB` : `${Math.round(app.memMb)} MB`
+					return (
+						<div key={app.name} className="space-y-1">
+							<div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+								<span className="truncate font-medium text-[#f5f4f0]/90">{app.name}</span>
+								<span className="shrink-0 text-muted-foreground/80">
+									{app.cpu.toFixed(1)}% · <span className="text-[#d8c39e]">{memLabel}</span>
+								</span>
+							</div>
+							<div className="h-[2px] w-full overflow-hidden rounded-full bg-white/[0.08]">
+								<div
+									className="h-full rounded-full bg-[#f5f4f0]/75 transition-[width] duration-500"
+									style={{ width: `${memPct}%` }}
+								/>
+							</div>
+						</div>
+					)
+				})}
+			</div>
+		</section>
+	)
+})
+
+const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string; section: TelemetrySection }) {
 	const { t } = useLingui()
 	const systemData = useSystemData(id)
-	const [section, setSection] = useState<TelemetrySection>("core")
 
 	const {
 		system,
@@ -44,11 +120,14 @@ const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
 		hasGpuPowerData,
 	} = systemData
 
+	const meta = SECTION_META[section]
+	const SectionIcon = meta.icon
+
 	useEffect(() => {
 		if (system.name) {
-			document.title = `${system.name} · ${t`Telemetry`} / Second Phone`
+			document.title = `${system.name} · ${meta.title} / Second Phone`
 		}
-	}, [system.name, t])
+	}, [system.name, meta.title, t])
 
 	const hasContainers = !!system.info?.cn?.[0] || !!system.info?.cn?.[1] || containerData.length > 0
 	const hasGpu = system.info?.g !== undefined || hasGpuData || hasGpuPowerData
@@ -82,19 +161,10 @@ const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
 	const isDown = system.status === SystemStatus.Down
 	const coreProps = { chartData, grid: true, dataEmpty, showMax, isLongerChart, maxValues }
 
-	const pills: { id: TelemetrySection; label: string; icon: React.ElementType; show: boolean }[] = [
-		{ id: "core", label: "Core", icon: CpuIcon, show: true },
-		{ id: "network", label: "Net & Disk", icon: NetworkIcon, show: true },
-		{ id: "thermal", label: "Thermal", icon: ThermometerIcon, show: true },
-		{ id: "gpu", label: "GPU", icon: GpuIcon, show: hasGpu },
-		{ id: "containers", label: "Workloads", icon: ContainerIcon, show: hasContainers },
-		{ id: "all", label: "All", icon: ActivityIcon, show: true },
-	]
-
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col gap-3 py-1">
-			{/* Compact quiet-luxury cockpit header */}
-			<header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
+			{/* Single-row swipe-native cockpit header */}
+			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] pb-2.5">
 				<div className="min-w-0">
 					<div className="flex items-center gap-2">
 						<span
@@ -105,56 +175,37 @@ const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
 								!isUp && !isDown && "bg-muted-foreground/40"
 							)}
 						/>
-						<h1 className="truncate text-sm font-medium tracking-tight text-[#f5f4f0] sm:text-base">{system.name}</h1>
-						<span className="text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground/55">
-							Telemetry
-						</span>
+						<SectionIcon className="size-3.5 shrink-0 text-[#d8c39e]/80" />
+						<h1 className="truncate text-sm font-medium tracking-tight text-[#f5f4f0] sm:text-base">{meta.title}</h1>
+						<span className="hidden text-[11px] text-muted-foreground/55 sm:inline">· {system.name}</span>
 					</div>
 					{specsLine && (
-						<p className="mt-0.5 truncate text-[11px] text-muted-foreground/70 tabular-nums">{specsLine}</p>
+						<p className="mt-0.5 truncate text-[11px] text-muted-foreground/65 tabular-nums">{specsLine}</p>
 					)}
 				</div>
 
-				<div className="flex shrink-0 items-center gap-2">
-					<div
-						data-swipe-ignore="true"
-						className="flex items-center gap-0.5 overflow-x-auto rounded-full border border-white/[0.07] bg-[#08080b] p-0.5 scrollbar-hide"
-					>
-						{pills
-							.filter((p) => p.show)
-							.map(({ id: pillId, label, icon: Icon }) => (
-								<button
-									key={pillId}
-									type="button"
-									onClick={() => setSection(pillId)}
-									className={cn(
-										"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium whitespace-nowrap touch-manipulation transition-colors",
-										section === pillId
-											? "bg-white/[0.11] text-[#f5f4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-											: "text-muted-foreground/70 hover:text-foreground"
-									)}
-								>
-									<Icon className="size-3 opacity-75" />
-									<span>{label}</span>
-								</button>
-							))}
-					</div>
+				<div className="shrink-0">
 					<ChartTimeSelect className="h-8 w-28 text-xs" agentVersion={chartData.agentVersion} />
 				</div>
 			</header>
 
-			{/* Pure charts & telemetry instruments — zero tables */}
+			{/* Focused charts & live visual instruments — zero tables */}
 			<div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain pb-14 scrollbar-hide">
-				{(section === "core" || section === "all") && (
+				{section === "core" && (
 					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 						<CpuChart {...coreProps} />
-						<MemoryChart {...coreProps} />
 						<LoadAverageChart chartData={chartData} grid dataEmpty={dataEmpty} />
+					</div>
+				)}
+
+				{section === "memory" && (
+					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
+						<MemoryChart {...coreProps} />
 						<SwapChart chartData={chartData} grid dataEmpty={dataEmpty} systemStats={systemStats} />
 					</div>
 				)}
 
-				{(section === "network" || section === "all") && (
+				{section === "io" && (
 					<>
 						<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 							<BandwidthChart {...coreProps} systemStats={systemStats} />
@@ -166,7 +217,7 @@ const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
 					</>
 				)}
 
-				{(section === "thermal" || section === "all") && (
+				{section === "thermal" && (
 					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 						<TemperatureChart {...coreProps} />
 						<FanChart {...coreProps} />
@@ -174,56 +225,70 @@ const TelemetryDeck = memo(function TelemetryDeck({ id }: { id: string }) {
 					</div>
 				)}
 
-				{hasGpu && (section === "gpu" || section === "all") && lastGpus && (
-					<GpuCharts
-						chartData={chartData}
-						grid
-						dataEmpty={dataEmpty}
-						lastGpus={lastGpus as Record<string, GPUData>}
-						hasGpuEnginesData={hasGpuEnginesData}
-					>
-						{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid dataEmpty={dataEmpty} />}
-					</GpuCharts>
-				)}
+				{section === "gpu" &&
+					(hasGpu && lastGpus ? (
+						<GpuCharts
+							chartData={chartData}
+							grid
+							dataEmpty={dataEmpty}
+							lastGpus={lastGpus as Record<string, GPUData>}
+							hasGpuEnginesData={hasGpuEnginesData}
+						>
+							{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid dataEmpty={dataEmpty} />}
+						</GpuCharts>
+					) : (
+						<div className="flex h-44 items-center justify-center gap-2 text-xs text-muted-foreground/65">
+							<HardDriveIcon className="size-4 opacity-50" />
+							<span>No GPU telemetry reported by this host.</span>
+						</div>
+					))}
 
-				{hasContainers && (section === "containers" || section === "all") && (
-					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
-						<ContainerCpuChart
-							chartData={chartData}
-							grid
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							cpuConfig={containerChartConfigs.cpu}
-						/>
-						<ContainerMemoryChart
-							chartData={chartData}
-							grid
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							memoryConfig={containerChartConfigs.memory}
-						/>
-						<ContainerNetworkChart
-							chartData={chartData}
-							grid
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							networkConfig={containerChartConfigs.network}
-						/>
-					</div>
-				)}
-
-				{!hasGpu && section === "gpu" && (
-					<div className="flex h-40 items-center justify-center gap-2 text-xs text-muted-foreground/65">
-						<HardDriveIcon className="size-4 opacity-50" />
-						<span>No GPU telemetry reported by this host.</span>
-					</div>
-				)}
+				{section === "apps" &&
+					(hasContainers ? (
+						<>
+							<LiveWorkloadsStrip containerData={containerData} />
+							<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
+								<ContainerCpuChart
+									chartData={chartData}
+									grid
+									dataEmpty={dataEmpty}
+									isPodman={isPodman}
+									cpuConfig={containerChartConfigs.cpu}
+								/>
+								<ContainerMemoryChart
+									chartData={chartData}
+									grid
+									dataEmpty={dataEmpty}
+									isPodman={isPodman}
+									memoryConfig={containerChartConfigs.memory}
+								/>
+								<ContainerNetworkChart
+									chartData={chartData}
+									grid
+									dataEmpty={dataEmpty}
+									isPodman={isPodman}
+									networkConfig={containerChartConfigs.network}
+								/>
+							</div>
+						</>
+					) : (
+						<div className="flex h-44 items-center justify-center gap-2 text-xs text-muted-foreground/65">
+							<ActivityIcon className="size-4 opacity-50" />
+							<span>No running app workloads detected.</span>
+						</div>
+					))}
 			</div>
 		</div>
 	)
 })
 
-export default memo(function Telemetry({ systemId }: { systemId?: string | null }) {
+export default memo(function Telemetry({
+	section = "core",
+	systemId,
+}: {
+	section?: TelemetrySection
+	systemId?: string | null
+}) {
 	const systems = useStore($systems)
 	const systemsLoaded = useStore($systemsLoaded)
 
@@ -242,5 +307,5 @@ export default memo(function Telemetry({ systemId }: { systemId?: string | null 
 		)
 	}
 
-	return <TelemetryDeck key={targetSystem.id} id={targetSystem.id} />
+	return <TelemetryDeck key={`${targetSystem.id}-${section}`} id={targetSystem.id} section={section} />
 })

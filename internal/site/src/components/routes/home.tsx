@@ -285,7 +285,7 @@ export default memo(function Home() {
 					)}
 					<button
 						type="button"
-						onClick={() => navigate(getPagePath($router, "telemetry"))}
+						onClick={() => navigate(getPagePath($router, "telemetry", { section: "core" }))}
 						className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 text-[11px] font-medium tracking-[0.06em] text-[#f5f4f0]/85 touch-manipulation transition-[transform,background-color] duration-150 active:scale-95 active:bg-white/[0.1]"
 					>
 						<span>Telemetry</span>
@@ -297,7 +297,7 @@ export default memo(function Home() {
 			{/* Primary 4-tile telemetry instrument grid (tapping opens full System Telemetry charts) */}
 			<button
 				type="button"
-				onClick={() => navigate(getPagePath($router, "telemetry"))}
+				onClick={() => navigate(getPagePath($router, "telemetry", { section: "core" }))}
 				className="grid min-h-0 flex-1 grid-cols-2 gap-2.5 text-left touch-manipulation landscape:grid-cols-4 sm:gap-3"
 			>
 				<PrimaryMetricTile

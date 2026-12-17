@@ -8,6 +8,7 @@ import { lazy, memo, type ReactNode, Suspense, useCallback, useEffect, useMemo, 
 import ReactDOM from "react-dom/client"
 import { $router, navigate } from "@/components/router.tsx"
 import Settings from "@/components/routes/settings/layout.tsx"
+import type { TelemetrySection } from "@/components/routes/telemetry.tsx"
 import { AppErrorBoundary, ConnectionErrorPage, NotFoundPage } from "@/components/status-pages.tsx"
 import { SwipePager, type SwipeSlide } from "@/components/swipe-navigator.tsx"
 import { ThemeProvider } from "@/components/theme-provider.tsx"
@@ -33,20 +34,41 @@ const Telemetry = lazy(() => import("@/components/routes/telemetry.tsx"))
 const CopyToClipboardDialog = lazy(() => import("@/components/copy-to-clipboard.tsx"))
 const ActiveAlerts = lazy(() => import("@/components/active-alerts.tsx").then((m) => ({ default: m.ActiveAlerts })))
 
-// Focused 4-page circular swipe loop: Clock <-> Admin <-> Telemetry <-> Settings
-const SWIPE_ROUTES = ["desk", "home", "telemetry", "settings"] as const
+// Circular swipe sequence: Clock -> Admin -> Core -> Memory -> Net & Disk -> Thermal -> GPU -> Apps -> Settings -> Clock
+type SlideTarget =
+	| { route: "desk" }
+	| { route: "home" }
+	| { route: "telemetry"; section: TelemetrySection }
+	| { route: "settings" }
 
-function routeToSlideIndex(route: string | undefined): number {
-	switch (route) {
+const SLIDE_TARGETS: readonly SlideTarget[] = [
+	{ route: "desk" },
+	{ route: "home" },
+	{ route: "telemetry", section: "core" },
+	{ route: "telemetry", section: "memory" },
+	{ route: "telemetry", section: "io" },
+	{ route: "telemetry", section: "thermal" },
+	{ route: "telemetry", section: "gpu" },
+	{ route: "telemetry", section: "apps" },
+	{ route: "settings" },
+]
+
+function routeToSlideIndex(page: { route: string; params?: Record<string, string | undefined> } | undefined): number {
+	if (!page) return 0
+	switch (page.route) {
 		case "desk":
 			return 0
 		case "home":
 			return 1
-		case "telemetry":
 		case "system":
 			return 2
+		case "telemetry": {
+			const sec = page.params?.section
+			const idx = SLIDE_TARGETS.findIndex((t) => t.route === "telemetry" && t.section === sec)
+			return idx >= 0 ? idx : 2
+		}
 		case "settings":
-			return 3
+			return SLIDE_TARGETS.length - 1
 		default:
 			return 0
 	}
@@ -98,7 +120,7 @@ const Layout = () => {
 	const [retrying, setRetrying] = useState(false)
 
 	const widthVal = layoutWidth ?? defaultLayoutWidth
-	const activeIndex = routeToSlideIndex(page?.route)
+	const activeIndex = routeToSlideIndex(page)
 
 	useEffect(() => {
 		document.documentElement.dir = direction
@@ -159,11 +181,13 @@ const Layout = () => {
 	}, [])
 
 	const handleIndexChange = useCallback((idx: number) => {
-		const route = SWIPE_ROUTES[idx] ?? "desk"
-		if (route === "settings") {
+		const target = SLIDE_TARGETS[idx] ?? SLIDE_TARGETS[0]
+		if (target.route === "settings") {
 			navigate(getPagePath($router, "settings", { name: "general" }))
+		} else if (target.route === "telemetry") {
+			navigate(getPagePath($router, "telemetry", { section: target.section }))
 		} else {
-			navigate(getPagePath($router, route))
+			navigate(getPagePath($router, target.route))
 		}
 	}, [])
 
@@ -171,38 +195,48 @@ const Layout = () => {
 
 	// Mount only active slide + immediate circular neighbors to keep iOS Safari RAM minimal
 	const slides: SwipeSlide[] = useMemo(() => {
-		const n = SWIPE_ROUTES.length
+		const n = SLIDE_TARGETS.length
 		const prevIdx = (activeIndex - 1 + n) % n
 		const nextIdx = (activeIndex + 1) % n
 		const isNear = (idx: number) => idx === activeIndex || idx === prevIdx || idx === nextIdx
 
-		return [
-			{
-				id: "desk",
-				content: (
-					<Suspense>
-						<Desk />
-					</Suspense>
-				),
-			},
-			{
-				id: "home",
-				content: (
-					<PageFrame layoutWidth={widthVal}>
-						<ActiveAlerts className="mb-3" />
-						{isNear(1) ? <Home /> : null}
-					</PageFrame>
-				),
-			},
-			{
-				id: "telemetry",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(2) ? <Telemetry systemId={systemId} /> : null}</PageFrame>,
-			},
-			{
+		return SLIDE_TARGETS.map((target, idx) => {
+			if (target.route === "desk") {
+				return {
+					id: "desk",
+					content: (
+						<Suspense>
+							<Desk />
+						</Suspense>
+					),
+				}
+			}
+			if (target.route === "home") {
+				return {
+					id: "home",
+					content: (
+						<PageFrame layoutWidth={widthVal}>
+							<ActiveAlerts className="mb-3" />
+							{isNear(idx) ? <Home /> : null}
+						</PageFrame>
+					),
+				}
+			}
+			if (target.route === "telemetry") {
+				return {
+					id: `telemetry-${target.section}`,
+					content: (
+						<PageFrame layoutWidth={widthVal}>
+							{isNear(idx) ? <Telemetry section={target.section} systemId={systemId} /> : null}
+						</PageFrame>
+					),
+				}
+			}
+			return {
 				id: "settings",
-				content: <PageFrame layoutWidth={widthVal}>{isNear(3) ? <Settings /> : null}</PageFrame>,
-			},
-		]
+				content: <PageFrame layoutWidth={widthVal}>{isNear(idx) ? <Settings /> : null}</PageFrame>,
+			}
+		})
 	}, [widthVal, systemId, activeIndex])
 
 	return (

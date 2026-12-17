@@ -48,8 +48,8 @@ func isAppRoute(urlPath, basePath string) bool {
 	case "", "/desk", "/telemetry", "/containers", "/smart", "/monitors", "/settings":
 		return true
 	}
-	// routes with a single required (/system/:id) or optional (/settings/:name?) param
-	for _, prefix := range [...]string{"/system/", "/settings/"} {
+	// routes with a single required (/system/:id) or optional (/settings/:name?, /telemetry/:section?) param
+	for _, prefix := range [...]string{"/system/", "/settings/", "/telemetry/"} {
 		if param, ok := strings.CutPrefix(urlPath, prefix); ok {
 			return param != "" && !strings.Contains(param, "/")
 		}
