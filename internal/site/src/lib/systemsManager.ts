@@ -24,7 +24,7 @@ let visibilityBound = false
 let lowPowerMode = false
 
 const MAX_RT_SYSTEMS = 4
-const RT_THROTTLE_MS = 2000
+const RT_THROTTLE_MS = 1000
 
 /** Pause 1s rt_metrics stream in dimmed AOD so iPhone Wi-Fi radio enters sleep mode */
 export function setRealtimeLowPower(enabled: boolean) {

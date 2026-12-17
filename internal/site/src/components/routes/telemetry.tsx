@@ -13,7 +13,7 @@ import { memo, useEffect, useId, useMemo } from "react"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
 import { GpuIcon } from "@/components/ui/icons"
 import { SystemStatus } from "@/lib/enums"
-import { $systems, $systemsLoaded } from "@/lib/stores"
+import { $chartTime, $systems, $systemsLoaded } from "@/lib/stores"
 import { cn, formatBytes, secondsToUptimeString, toFixedFloat } from "@/lib/utils"
 import type { ChartData, ContainerStats, GPUData } from "@/types"
 import { ContainerCpuChart, CpuChart } from "./system/charts/cpu-charts"
@@ -259,6 +259,14 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 	const meta = SECTION_META[section]
 	const SectionIcon = meta.icon
 
+	// Default to live 1s realtime streaming on first visit so telemetry charts move live
+	useEffect(() => {
+		if (!sessionStorage.getItem("sp_chart_time_init")) {
+			sessionStorage.setItem("sp_chart_time_init", "1")
+			$chartTime.set("1m")
+		}
+	}, [])
+
 	useEffect(() => {
 		if (system.name) {
 			document.title = `${system.name} · ${meta.title} / Second Phone`
@@ -298,9 +306,9 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 	const coreProps = { chartData, grid: true, dataEmpty, showMax, isLongerChart, maxValues }
 
 	return (
-		<div className="flex h-full min-h-0 w-full flex-col gap-3 py-1">
+		<div className="flex h-full min-h-0 w-full flex-col gap-2.5 py-0.5">
 			{/* Single-row swipe-native cockpit header */}
-			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] pb-2.5">
+			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] pb-2">
 				<div className="min-w-0">
 					<div className="flex items-center gap-2">
 						<span
@@ -326,7 +334,7 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 			</header>
 
 			{/* Focused charts & live visual instruments — zero tables */}
-			<div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain pb-14 scrollbar-hide">
+			<div className="min-h-0 flex-1 space-y-2.5 overflow-x-hidden overflow-y-auto overscroll-contain pb-2 scrollbar-hide">
 				{section === "core" && (
 					<>
 						<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">

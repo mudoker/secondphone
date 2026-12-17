@@ -114,7 +114,7 @@ export default function SettingsLayout() {
 	}, [page?.route, page?.params])
 
 	return (
-		<div className="w-full py-1 pb-8">
+		<div className="w-full py-0.5 pb-2">
 			<div className="flex flex-col gap-3 md:flex-row md:gap-6 lg:gap-10">
 				<aside className="md:max-w-48 min-w-36 shrink-0">
 					<SidebarNav items={sidebarNavItems} />

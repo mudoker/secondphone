@@ -36,8 +36,8 @@ export const $publicKey = atom("")
 /** New version info if an update is available, otherwise undefined */
 export const $newVersion = atom<UpdateInfo | undefined>()
 
-/** Chart time period used when user settings don't provide one */
-export const defaultChartTime: ChartTimes = "1h"
+/** Chart time period used when user settings don't provide one (live 1s realtime by default) */
+export const defaultChartTime: ChartTimes = "1m"
 
 /** Chart time period */
 export const $chartTime = atom<ChartTimes>(defaultChartTime)
