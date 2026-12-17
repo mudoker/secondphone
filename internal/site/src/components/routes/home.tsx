@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { memo, useEffect, useId, useRef, useState } from "react"
 import { $router, navigate } from "@/components/router"
+import { pb } from "@/lib/api"
 import { SystemStatus, Unit } from "@/lib/enums"
 import { $systems, $systemsLoaded, $userSettings } from "@/lib/stores"
 import { cn, formatBytes, secondsToUptimeString } from "@/lib/utils"
@@ -37,23 +38,31 @@ const MiniSparkline = memo(function MiniSparkline({ samples, color }: { samples:
 	const pts = samples.length >= 2 ? samples : [samples[0] ?? 0, samples[0] ?? 0]
 	const w = 72
 	const h = 28
+	const padX = 3
 	const padY = 3
-	const maxVal = Math.max(100, ...pts)
-	const stepX = w / (pts.length - 1)
+	const rawMin = Math.min(...pts)
+	const rawMax = Math.max(...pts)
+	// Auto-range Y domain with at least an 8% span so real fluctuations stay legible instead of flat
+	const span = Math.max(8, rawMax - rawMin)
+	const minVal = Math.max(0, rawMin - span * 0.2)
+	const maxVal = Math.min(100, Math.max(minVal + 8, rawMax + span * 0.2))
+	const innerW = w - padX * 2
+	const innerH = h - padY * 2
+	const stepX = innerW / (pts.length - 1)
 
 	const coords = pts.map((v, i) => {
-		const x = i * stepX
-		const clamped = Math.max(0, Math.min(maxVal, v))
-		const y = h - padY - (clamped / maxVal) * (h - padY * 2)
+		const x = padX + i * stepX
+		const clamped = Math.max(minVal, Math.min(maxVal, v))
+		const y = padY + innerH - ((clamped - minVal) / (maxVal - minVal)) * innerH
 		return [x, y] as const
 	})
 
 	const linePath = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
-	const areaPath = `${linePath} L${w},${h} L0,${h} Z`
+	const areaPath = `${linePath} L${(w - padX).toFixed(1)},${h} L${padX},${h} Z`
 	const [lastX, lastY] = coords[coords.length - 1]
 
 	return (
-		<svg viewBox={`0 0 ${w} ${h}`} className="h-7 w-16 shrink-0 overflow-visible sm:h-8 sm:w-20" aria-hidden="true">
+		<svg viewBox={`0 0 ${w} ${h}`} className="h-7 min-w-0 flex-1 max-w-[4.75rem] sm:h-8" aria-hidden="true">
 			<defs>
 				<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
 					<stop offset="0%" stopColor={color} stopOpacity="0.22" />
@@ -93,16 +102,18 @@ const PrimaryMetricTile = memo(function PrimaryMetricTile({
 	const barColor = getBarColor(pct)
 
 	return (
-		<div className="flex min-h-0 flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#070709] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-4">
+		<div className="flex min-h-0 min-w-0 flex-col justify-between overflow-hidden rounded-2xl border border-white/[0.07] bg-[#070709] p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:p-4">
 			<div className="flex items-center justify-between gap-2">
-				<span className="text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground/80">{label}</span>
-				<Icon className="size-3.5 text-muted-foreground/45" />
+				<span className="truncate text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground/80">
+					{label}
+				</span>
+				<Icon className="size-3.5 shrink-0 text-muted-foreground/45" />
 			</div>
 
-			<div className="my-2 flex items-end justify-between gap-2">
-				<div className="flex items-baseline gap-1 tabular-nums">
-					<span className="text-3xl font-light tracking-[-0.04em] text-[#f5f4f0] sm:text-4xl">{display}</span>
-					<span className="text-xs font-normal text-muted-foreground/60">%</span>
+			<div className="my-2 flex min-w-0 items-end justify-between gap-2">
+				<div className="flex shrink-0 items-baseline gap-0.5 tabular-nums">
+					<span className="text-2xl font-light tracking-[-0.04em] text-[#f5f4f0] sm:text-3xl">{display}</span>
+					<span className="text-[11px] font-normal text-muted-foreground/60">%</span>
 				</div>
 				<MiniSparkline samples={samples} color={barColor} />
 			</div>
@@ -173,9 +184,45 @@ export default memo(function Home() {
 
 	const activeSystem = systems.find((s) => s.id === selectedId) ?? systems[0] ?? null
 	const historyRef = useRef<Record<string, { cpu: number[]; ram: number[]; gpu: number[]; disk: number[] }>>({})
+	const seededRef = useRef<Set<string>>(new Set())
+	const [, setHistoryTick] = useState(0)
 
-	// Record rolling in-memory sparkline samples whenever telemetry updates (zero extra requests)
+	// Seed sparklines once from recent system_stats so curves are populated immediately on load
 	const sysId = activeSystem?.id
+	useEffect(() => {
+		if (!sysId || seededRef.current.has(sysId)) return
+		seededRef.current.add(sysId)
+		pb.collection("system_stats")
+			.getList(1, SPARK_POINTS, {
+				filter: pb.filter("system={:id} && type='1m'", { id: sysId }),
+				sort: "-created",
+				fields: "stats",
+			})
+			.then((res) => {
+				if (!res.items.length) return
+				const ordered = [...res.items].reverse()
+				const cpuPts: number[] = []
+				const ramPts: number[] = []
+				const gpuPts: number[] = []
+				const diskPts: number[] = []
+				for (const item of ordered) {
+					const st = item.stats ?? {}
+					cpuPts.push(st.cpu ?? 0)
+					ramPts.push(st.mp ?? 0)
+					const gpus = st.g ? Object.values(st.g as Record<string, { u?: number }>) : []
+					const maxGpu = gpus.length
+						? Math.max(...gpus.map((g) => g?.u ?? 0))
+						: Math.min(100, Math.round((st.la?.[0] ?? 0) * 10))
+					gpuPts.push(maxGpu)
+					diskPts.push(st.dp ?? 0)
+				}
+				historyRef.current[sysId] = { cpu: cpuPts, ram: ramPts, gpu: gpuPts, disk: diskPts }
+				setHistoryTick((n) => n + 1)
+			})
+			.catch(() => {})
+	}, [sysId])
+
+	// Append live realtime telemetry samples as they arrive
 	const sysInfo = activeSystem?.info
 	if (sysId && sysInfo) {
 		let hist = historyRef.current[sysId]

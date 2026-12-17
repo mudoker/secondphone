@@ -9,7 +9,7 @@ import {
 	NetworkIcon,
 	ThermometerIcon,
 } from "lucide-react"
-import { memo, useEffect, useMemo } from "react"
+import { memo, useEffect, useId, useMemo } from "react"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
 import { GpuIcon } from "@/components/ui/icons"
 import { SystemStatus } from "@/lib/enums"
@@ -37,6 +37,142 @@ const SECTION_META: Record<TelemetrySection, { title: string; icon: React.Elemen
 	gpu: { title: "Graphics & GPU", icon: GpuIcon },
 	apps: { title: "Apps & Workloads", icon: ContainerIcon },
 }
+
+/** Per-thread CPU sparkline grid (all logical threads T0..Tn, lightweight inline SVGs) */
+const ThreadSpark = memo(function ThreadSpark({ samples }: { samples: number[] }) {
+	const gradId = useId()
+	const pts = samples.length >= 2 ? samples : [samples[0] ?? 0, samples[0] ?? 0]
+	const w = 64
+	const h = 22
+	const padX = 2
+	const padY = 2
+	const maxVal = Math.max(25, ...pts)
+	const stepX = (w - padX * 2) / (pts.length - 1)
+	const coords = pts.map(
+		(v, i) =>
+			[padX + i * stepX, padY + (h - padY * 2) - (Math.max(0, Math.min(maxVal, v)) / maxVal) * (h - padY * 2)] as const
+	)
+	const line = coords.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ")
+	const area = `${line} L${w - padX},${h} L${padX},${h} Z`
+	const latest = pts[pts.length - 1] ?? 0
+	const stroke = latest >= 85 ? "#d46a5a" : latest >= 60 ? "#d8c39e" : "rgba(245, 244, 240, 0.72)"
+
+	return (
+		<svg viewBox={`0 0 ${w} ${h}`} className="h-5 w-full" aria-hidden="true">
+			<defs>
+				<linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+					<stop offset="0%" stopColor={stroke} stopOpacity="0.2" />
+					<stop offset="100%" stopColor={stroke} stopOpacity="0" />
+				</linearGradient>
+			</defs>
+			<path d={area} fill={`url(#${gradId})`} />
+			<path d={line} fill="none" stroke={stroke} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+		</svg>
+	)
+})
+
+const CpuThreadsGrid = memo(function CpuThreadsGrid({ systemStats }: { systemStats: ChartData["systemStats"] }) {
+	const threads = useMemo(() => {
+		const latestCpus = systemStats.at(-1)?.stats?.cpus
+		if (!latestCpus?.length) return []
+		const recent = systemStats.slice(-20)
+		return latestCpus.map((val, idx) => ({
+			idx,
+			val,
+			samples: recent.map((r) => r.stats?.cpus?.[idx] ?? 0),
+		}))
+	}, [systemStats])
+
+	if (!threads.length) return null
+
+	return (
+		<section className="rounded-2xl border border-white/[0.07] bg-[#070709] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:px-4">
+			<div className="mb-2.5 flex items-center justify-between">
+				<h3 className="text-xs font-medium uppercase tracking-[0.12em] text-foreground/90">CPU Threads</h3>
+				<span className="text-[10px] uppercase tracking-[0.14em] text-muted-foreground/60 tabular-nums">
+					{threads.length} threads
+				</span>
+			</div>
+			<div className="grid grid-cols-2 gap-2 landscape:grid-cols-4 sm:grid-cols-4">
+				{threads.map((t) => (
+					<div key={t.idx} className="rounded-xl border border-white/[0.05] bg-[#050507] px-2.5 py-2 overflow-hidden">
+						<div className="mb-1 flex items-center justify-between text-[10px] tabular-nums">
+							<span className="font-medium uppercase tracking-[0.1em] text-muted-foreground/70">T{t.idx}</span>
+							<span className="text-[#f5f4f0]/90">{Math.round(t.val)}%</span>
+						</div>
+						<ThreadSpark samples={t.samples} />
+					</div>
+				))}
+			</div>
+		</section>
+	)
+})
+
+/** Memory & Swap breakdown card (fills the Memory slide cleanly even when swap is 0 / disabled) */
+const MemoryBreakdownCard = memo(function MemoryBreakdownCard({
+	systemStats,
+}: {
+	systemStats: ChartData["systemStats"]
+}) {
+	const stats = systemStats.at(-1)?.stats
+	if (!stats) return null
+
+	const totalBytes = stats.mem?.[0] ?? (stats.m ? stats.m * 1024 ** 3 : 0)
+	const usedBytes = stats.mem?.[1] ?? (stats.mu ? stats.mu * 1024 ** 3 : 0)
+	const cacheBytes = stats.mem?.[2] ?? (stats.mb ? stats.mb * 1024 ** 3 : 0)
+	const availBytes = Math.max(0, totalBytes - usedBytes - cacheBytes)
+	const swapTotalBytes = stats.s ? stats.s * 1024 ** 3 : 0
+	const swapUsedBytes = stats.su ? stats.su * 1024 ** 3 : 0
+
+	const fmt = (b: number) => {
+		const f = formatBytes(b, false, undefined, false)
+		return `${toFixedFloat(f.value, f.value >= 10 ? 1 : 2)} ${f.unit}`
+	}
+
+	const rows = [
+		{ label: "Active Used", bytes: usedBytes, total: totalBytes, color: "rgba(245, 244, 240, 0.85)" },
+		{ label: "Cache & Buffers", bytes: cacheBytes, total: totalBytes, color: "#d8c39e" },
+		{ label: "Available", bytes: availBytes, total: totalBytes, color: "rgba(245, 244, 240, 0.28)" },
+	]
+
+	return (
+		<section className="flex flex-col justify-between rounded-2xl border border-white/[0.07] bg-[#070709] px-3.5 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:px-4 sm:py-3.5">
+			<div className="mb-3 flex items-center justify-between">
+				<h3 className="text-xs font-medium uppercase tracking-[0.12em] text-foreground/90">Memory Allocation</h3>
+				<span className="text-[11px] text-muted-foreground/70 tabular-nums">{totalBytes ? fmt(totalBytes) : "—"}</span>
+			</div>
+
+			<div className="space-y-3">
+				{rows.map((r) => {
+					const pct = r.total > 0 ? Math.min(100, (r.bytes / r.total) * 100) : 0
+					return (
+						<div key={r.label} className="space-y-1">
+							<div className="flex items-center justify-between text-[11px] tabular-nums">
+								<span className="text-muted-foreground/80">{r.label}</span>
+								<span className="text-[#f5f4f0]/90">
+									{fmt(r.bytes)} <span className="text-muted-foreground/55">({Math.round(pct)}%)</span>
+								</span>
+							</div>
+							<div className="h-[3px] w-full overflow-hidden rounded-full bg-white/[0.08]">
+								<div
+									className="h-full rounded-full transition-[width] duration-500"
+									style={{ width: `${Math.max(1, pct)}%`, backgroundColor: r.color }}
+								/>
+							</div>
+						</div>
+					)
+				})}
+			</div>
+
+			<div className="mt-3 flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-[11px] tabular-nums">
+				<span className="uppercase tracking-[0.12em] text-muted-foreground/65">Swap</span>
+				<span className="text-muted-foreground/85">
+					{swapTotalBytes > 0 ? `${fmt(swapUsedBytes)} / ${fmt(swapTotalBytes)}` : "Inactive / Not configured"}
+				</span>
+			</div>
+		</section>
+	)
+})
 
 /** Lightweight monochrome live usage bars for top running apps/containers (no tables) */
 const LiveWorkloadsStrip = memo(function LiveWorkloadsStrip({
@@ -192,15 +328,19 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 			{/* Focused charts & live visual instruments — zero tables */}
 			<div className="min-h-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto overscroll-contain pb-14 scrollbar-hide">
 				{section === "core" && (
-					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
-						<CpuChart {...coreProps} />
-						<LoadAverageChart chartData={chartData} grid dataEmpty={dataEmpty} />
-					</div>
+					<>
+						<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
+							<CpuChart {...coreProps} />
+							<LoadAverageChart chartData={chartData} grid dataEmpty={dataEmpty} />
+						</div>
+						<CpuThreadsGrid systemStats={systemStats} />
+					</>
 				)}
 
 				{section === "memory" && (
 					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 						<MemoryChart {...coreProps} />
+						<MemoryBreakdownCard systemStats={systemStats} />
 						<SwapChart chartData={chartData} grid dataEmpty={dataEmpty} systemStats={systemStats} />
 					</div>
 				)}
