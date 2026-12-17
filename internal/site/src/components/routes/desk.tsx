@@ -218,32 +218,50 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 	return { awake, videoRef }
 }
 
-/** Auto-dims into True Always-On Display mode after 45s of inactivity; any touch wakes instantly */
-function useIdleDim(disabled: boolean, timeoutMs = 45_000): boolean {
-	const [dimmed, setDimmed] = useState(false)
+type IdleStage = "awake" | "dimmed" | "blackout"
+
+/**
+ * 3-stage OLED screen protection:
+ * - awake (0..45s): full brightness + live telemetry
+ * - dimmed (45s..5m): low-luminance OLED AOD + Wi-Fi radio sleep
+ * - blackout (5m+): pure #000000 OLED screen-off while keeping iOS awake so a single tap
+ *   wakes straight back to the page instead of the iOS Lock Screen
+ */
+function useIdlePowerStage(
+	disabled: boolean,
+	dimAfterMs = 45_000,
+	blackoutAfterMs = 300_000
+): { stage: IdleStage; wakeNow: () => void } {
+	const [stage, setStage] = useState<IdleStage>("awake")
+	const resetRef = useRef<() => void>(() => {})
 
 	useEffect(() => {
 		if (disabled) {
-			setDimmed(false)
+			setStage("awake")
 			return
 		}
-		let timerId: number | undefined
+		let dimTimer: number | undefined
+		let blackoutTimer: number | undefined
 		const reset = () => {
-			setDimmed(false)
-			window.clearTimeout(timerId)
-			timerId = window.setTimeout(() => setDimmed(true), timeoutMs)
+			setStage("awake")
+			window.clearTimeout(dimTimer)
+			window.clearTimeout(blackoutTimer)
+			dimTimer = window.setTimeout(() => setStage("dimmed"), dimAfterMs)
+			blackoutTimer = window.setTimeout(() => setStage("blackout"), blackoutAfterMs)
 		}
+		resetRef.current = reset
 		reset()
 		window.addEventListener("pointerdown", reset, { passive: true })
 		window.addEventListener("keydown", reset, { passive: true })
 		return () => {
-			window.clearTimeout(timerId)
+			window.clearTimeout(dimTimer)
+			window.clearTimeout(blackoutTimer)
 			window.removeEventListener("pointerdown", reset)
 			window.removeEventListener("keydown", reset)
 		}
-	}, [disabled, timeoutMs])
+	}, [disabled, dimAfterMs, blackoutAfterMs])
 
-	return dimmed
+	return { stage, wakeNow: () => resetRef.current() }
 }
 
 /** Subtle OLED burn-in protection: GPU-composited +/-2px shift every 3 minutes */
@@ -339,7 +357,9 @@ export default memo(function DeskView() {
 	} | null>(null)
 
 	const { awake, videoRef } = useKeepAwake()
-	const isDimmed = useIdleDim(notesOpen, 45_000)
+	const { stage: idleStage, wakeNow } = useIdlePowerStage(notesOpen, 45_000, 300_000)
+	const isDimmed = idleStage !== "awake"
+	const isBlackout = idleStage === "blackout"
 	const [shiftX, shiftY] = useOledPixelShift()
 
 	useEffect(() => {
@@ -581,7 +601,7 @@ export default memo(function DeskView() {
 				)}
 				style={{
 					transform: `translate3d(${shiftX}px, ${shiftY}px, 0)`,
-					opacity: isDimmed ? 0.24 : night ? 0.78 : 1,
+					opacity: isBlackout ? 0 : isDimmed ? 0.24 : night ? 0.78 : 1,
 					transition: isDimmed
 						? "transform 1.2s ease-in-out, opacity 900ms ease"
 						: "transform 1.2s ease-in-out, opacity 240ms cubic-bezier(0.23, 1, 0.32, 1)",
@@ -1011,6 +1031,20 @@ export default memo(function DeskView() {
 						</form>
 					</aside>
 				</div>
+			)}
+
+			{/* OLED Screen-Off Blackout capture layer: 1 tap wakes straight back to full brightness */}
+			{isBlackout && (
+				<button
+					type="button"
+					data-swipe-ignore="true"
+					aria-label="Wake display"
+					onClick={(e) => {
+						e.stopPropagation()
+						wakeNow()
+					}}
+					className="fixed inset-0 z-50 h-dvh w-screen cursor-pointer bg-black touch-manipulation"
+				/>
 			)}
 		</div>
 	)
