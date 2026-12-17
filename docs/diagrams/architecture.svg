@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 320" width="960" height="320" role="img" aria-label="Second Phone System Architecture">
+  <defs>
+    <style>
+      .bg { fill: #050507; }
+      .zone { fill: #09090d; stroke: rgba(255,255,255,0.09); stroke-width: 1; }
+      .card { fill: #0d0d12; stroke: rgba(255,255,255,0.12); stroke-width: 1; }
+      .focal { fill: #12110e; stroke: #d8c39e; stroke-width: 1.4; }
+      .title { font: 600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: #f5f4f0; letter-spacing: -0.01em; }
+      .eyebrow { font: 600 10px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: rgba(245,244,240,0.45); letter-spacing: 0.14em; }
+      .sub { font: 400 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: rgba(245,244,240,0.62); }
+      .badge { font: 600 10px ui-monospace, "SF Mono", monospace; fill: #d8c39e; }
+      .edge-label { font: 500 10px ui-monospace, "SF Mono", monospace; fill: rgba(245,244,240,0.58); }
+      .line { stroke: rgba(245,244,240,0.28); stroke-width: 1.4; fill: none; }
+      .line-accent { stroke: #d8c39e; stroke-width: 1.6; fill: none; }
+      .pill { fill: rgba(216,195,158,0.10); stroke: rgba(216,195,158,0.35); stroke-width: 1; }
+    </style>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="rgba(245,244,240,0.45)"/>
+    </marker>
+    <marker id="arrow-accent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#d8c39e"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="320" rx="18" class="bg"/>
+
+  <!-- Header -->
+  <text x="32" y="34" class="eyebrow">ARCHITECTURE · LOCAL LAN APPLIANCE</text>
+  <text x="928" y="34" text-anchor="end" class="badge">~44 MB TOTAL HOST RAM</text>
+
+  <!-- Linux Host Zone -->
+  <rect x="28" y="52" width="530" height="240" rx="14" class="zone"/>
+  <text x="46" y="76" class="eyebrow">LINUX HOST · SYSTEMD USER SERVICE</text>
+
+  <!-- Node 1: System Probes -->
+  <rect x="46" y="96" width="140" height="172" rx="12" class="card"/>
+  <text x="62" y="122" class="title">Host Telemetry</text>
+  <text x="62" y="144" class="sub">CPU &amp; 16 Threads</text>
+  <text x="62" y="164" class="sub">RAM &amp; Swap</text>
+  <text x="62" y="184" class="sub">GPU / VRAM / W</text>
+  <text x="62" y="204" class="sub">Disk I/O &amp; Net</text>
+  <text x="62" y="224" class="sub">Docker Apps</text>
+  <text x="62" y="244" class="sub">Thermals &amp; Bat</text>
+
+  <!-- Node 2: Local Agent -->
+  <rect x="220" y="114" width="140" height="136" rx="12" class="card"/>
+  <text x="236" y="142" class="title">Go Agent</text>
+  <text x="236" y="162" class="sub">127.0.0.1:45876</text>
+  <text x="236" y="182" class="sub">Zero-root collector</text>
+  <rect x="236" y="200" width="98" height="22" rx="11" class="pill"/>
+  <text x="285" y="215" text-anchor="middle" class="badge">GOMEMLIMIT 48M</text>
+
+  <!-- Node 3: Go Hub (Focal) -->
+  <rect x="394" y="104" width="146" height="156" rx="12" class="focal"/>
+  <text x="410" y="132" class="title">Go Hub</text>
+  <text x="410" y="152" class="sub">0.0.0.0:8090</text>
+  <text x="410" y="172" class="sub">PocketBase + SQLite</text>
+  <text x="410" y="192" class="sub">Zero-Auth LAN</text>
+  <text x="410" y="212" class="sub">Embedded SPA</text>
+  <rect x="410" y="224" width="102" height="22" rx="11" class="pill"/>
+  <text x="461" y="239" text-anchor="middle" class="badge">GOMEMLIMIT 64M</text>
+
+  <!-- Internal Host Arrows -->
+  <line x1="186" y1="182" x2="216" y2="182" class="line" marker-end="url(#arrow)"/>
+  <line x1="360" y1="182" x2="390" y2="182" class="line" marker-end="url(#arrow)"/>
+  <text x="375" y="170" text-anchor="middle" class="edge-label">SSH</text>
+
+  <!-- Wi-Fi / LAN Bridge Arrow -->
+  <line x1="540" y1="158" x2="640" y2="158" class="line-accent" marker-end="url(#arrow-accent)"/>
+  <text x="590" y="146" text-anchor="middle" class="badge">SSE Stream</text>
+  <text x="590" y="174" text-anchor="middle" class="edge-label">1s live · RAM</text>
+
+  <line x1="640" y1="210" x2="540" y2="210" class="line" marker-end="url(#arrow)"/>
+  <text x="590" y="228" text-anchor="middle" class="edge-label">LAN Wi-Fi</text>
+
+  <!-- iPhone PWA Zone -->
+  <rect x="644" y="52" width="288" height="240" rx="14" class="zone"/>
+  <text x="662" y="76" class="eyebrow">IPHONE LANDSCAPE PWA</text>
+
+  <!-- Node 4: Swipe Engine -->
+  <rect x="662" y="96" width="252" height="82" rx="12" class="focal"/>
+  <text x="678" y="122" class="title">9-Slide Circular Carousel</text>
+  <text x="678" y="142" class="sub">Clock · Admin · Core · Memory · I/O</text>
+  <text x="678" y="160" class="sub">Thermal · GPU · Apps · Settings</text>
+
+  <!-- Node 5: Battery & OLED Care -->
+  <rect x="662" y="192" width="252" height="76" rx="12" class="card"/>
+  <text x="678" y="218" class="title">OLED &amp; Battery Engine</text>
+  <text x="678" y="238" class="sub">3-Slide DOM · Silent-AAC Keep-Awake</text>
+  <text x="678" y="254" class="sub">Auto Wi-Fi Sleep in Dimmed / Blackout</text>
+</svg>

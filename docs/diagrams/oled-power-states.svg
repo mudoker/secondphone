@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 250" width="960" height="250" role="img" aria-label="3-Stage OLED Screen Protection State Machine">
+  <defs>
+    <style>
+      .bg { fill: #050507; }
+      .card { fill: #0d0d12; stroke: rgba(255,255,255,0.12); stroke-width: 1; }
+      .focal { fill: #12110e; stroke: #d8c39e; stroke-width: 1.4; }
+      .blackout { fill: #000000; stroke: rgba(245,244,240,0.26); stroke-width: 1.2; stroke-dasharray: 4 3; }
+      .title { font: 600 13px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: #f5f4f0; }
+      .eyebrow { font: 600 10px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: rgba(245,244,240,0.45); letter-spacing: 0.14em; }
+      .sub { font: 400 11px -apple-system, BlinkMacSystemFont, "Inter", sans-serif; fill: rgba(245,244,240,0.62); }
+      .badge { font: 600 10px ui-monospace, "SF Mono", monospace; fill: #d8c39e; }
+      .edge { stroke: rgba(245,244,240,0.34); stroke-width: 1.4; fill: none; }
+      .edge-accent { stroke: #d8c39e; stroke-width: 1.5; fill: none; }
+      .edge-label { font: 500 10px ui-monospace, "SF Mono", monospace; fill: rgba(245,244,240,0.62); }
+    </style>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="rgba(245,244,240,0.48)"/>
+    </marker>
+    <marker id="arr-a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#d8c39e"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="250" rx="18" class="bg"/>
+  <text x="32" y="34" class="eyebrow">STATE MACHINE · 3-STAGE OLED SCREEN &amp; BATTERY PROTECTION</text>
+  <text x="928" y="34" text-anchor="end" class="badge">NEVER DROPS TO IOS LOCK SCREEN</text>
+
+  <!-- State 1: Awake -->
+  <rect x="36" y="64" width="236" height="114" rx="14" class="focal"/>
+  <text x="56" y="92" class="title">1 · Awake (Full)</text>
+  <text x="56" y="114" class="sub">100% Warm Ivory Brightness</text>
+  <text x="56" y="134" class="sub">1s Live rt_metrics Streaming</text>
+  <text x="56" y="154" class="badge">0s → 45s idle</text>
+
+  <!-- State 2: Dimmed AOD -->
+  <rect x="362" y="64" width="236" height="114" rx="14" class="card"/>
+  <text x="382" y="92" class="title">2 · Dimmed AOD</text>
+  <text x="382" y="114" class="sub">24% Opacity · Pure #000000 BG</text>
+  <text x="382" y="134" class="sub">SSE &amp; Seconds Paused · Wi-Fi Sleep</text>
+  <text x="382" y="154" class="badge">45s → 5m idle · ±2px pixel shift</text>
+
+  <!-- State 3: OLED Blackout -->
+  <rect x="688" y="64" width="236" height="114" rx="14" class="blackout"/>
+  <text x="708" y="92" class="title">3 · OLED Blackout</text>
+  <text x="708" y="114" class="sub">100% Pixels Off (0 mW OLED)</text>
+  <text x="708" y="134" class="sub">iOS Wake Assertion Held Active</text>
+  <text x="708" y="154" class="badge">5m+ idle · Tap-Capture Layer</text>
+
+  <!-- Forward transitions -->
+  <line x1="272" y1="121" x2="358" y2="121" class="edge" marker-end="url(#arr)"/>
+  <text x="315" y="110" text-anchor="middle" class="edge-label">45s idle</text>
+
+  <line x1="598" y1="121" x2="684" y2="121" class="edge" marker-end="url(#arr)"/>
+  <text x="641" y="110" text-anchor="middle" class="edge-label">5m idle</text>
+
+  <!-- Wake return arc from Blackout & Dimmed straight back to Awake -->
+  <path d="M 806 178 L 806 216 L 154 216 L 154 182" class="edge-accent" marker-end="url(#arr-a)"/>
+  <path d="M 480 178 L 480 216" class="edge-accent"/>
+  <text x="480" y="234" text-anchor="middle" class="badge">ANY SINGLE TAP → INSTANT WAKE TO FULL DESK PAGE (CONSUMES TAP)</text>
+</svg>
