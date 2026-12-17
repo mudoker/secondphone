@@ -9,8 +9,8 @@ import {
 	NetworkIcon,
 	ThermometerIcon,
 } from "lucide-react"
+import { atom } from "nanostores"
 import { memo, useEffect, useId, useMemo } from "react"
-import ChartTimeSelect from "@/components/charts/chart-time-select"
 import { GpuIcon } from "@/components/ui/icons"
 import { SystemStatus } from "@/lib/enums"
 import { $chartTime, $systems, $systemsLoaded } from "@/lib/stores"
@@ -28,6 +28,33 @@ import { WiFiChart } from "./system/charts/wifi-chart"
 import { useSystemData } from "./system/use-system-data"
 
 export type TelemetrySection = "core" | "memory" | "io" | "thermal" | "gpu" | "apps"
+
+type LiveWindow = "RT" | "10s" | "30s" | "1m" | "5m"
+const LIVE_WINDOWS: readonly { id: LiveWindow; label: string; seconds: number }[] = [
+	{ id: "RT", label: "RT", seconds: 20 },
+	{ id: "10s", label: "10s", seconds: 10 },
+	{ id: "30s", label: "30s", seconds: 30 },
+	{ id: "1m", label: "1m", seconds: 60 },
+	{ id: "5m", label: "5m", seconds: 300 },
+]
+const LIVE_WINDOW_KEY = "sp-telemetry-window"
+
+function loadSavedWindow(): LiveWindow {
+	try {
+		const raw = localStorage.getItem(LIVE_WINDOW_KEY)
+		if (raw === "RT" || raw === "10s" || raw === "30s" || raw === "1m" || raw === "5m") return raw
+	} catch {}
+	return "RT"
+}
+
+const $liveWindow = atom<LiveWindow>(typeof window !== "undefined" ? loadSavedWindow() : "RT")
+
+function setLiveWindow(next: LiveWindow) {
+	$liveWindow.set(next)
+	try {
+		localStorage.setItem(LIVE_WINDOW_KEY, next)
+	} catch {}
+}
 
 const SECTION_META: Record<TelemetrySection, { title: string; icon: React.ElementType }> = {
 	core: { title: "Core & CPU", icon: CpuIcon },
@@ -258,14 +285,46 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 
 	const meta = SECTION_META[section]
 	const SectionIcon = meta.icon
+	const liveWindow = useStore($liveWindow)
 
-	// Default to live 1s realtime streaming on first visit so telemetry charts move live
+	// Keep underlying stream in live 1s realtime mode so all window buttons update live
 	useEffect(() => {
-		if (!sessionStorage.getItem("sp_chart_time_init")) {
-			sessionStorage.setItem("sp_chart_time_init", "1")
+		if ($chartTime.get() !== "1m") {
 			$chartTime.set("1m")
 		}
 	}, [])
+
+	const windowSeconds = LIVE_WINDOWS.find((w) => w.id === liveWindow)?.seconds ?? 20
+
+	// Slice live 1s buffers to the selected window (instant 0ms switch)
+	const windowedSystemStats = useMemo(() => {
+		if (systemStats.length <= windowSeconds) return systemStats
+		return systemStats.slice(-windowSeconds)
+	}, [systemStats, windowSeconds])
+
+	const windowedContainerData = useMemo(() => {
+		if (containerData.length <= windowSeconds) return containerData
+		return containerData.slice(-windowSeconds)
+	}, [containerData, windowSeconds])
+
+	const windowedChartData = useMemo(
+		() => ({
+			...chartData,
+			systemStats: windowedSystemStats,
+			containerData: windowedContainerData,
+		}),
+		[chartData, windowedSystemStats, windowedContainerData]
+	)
+
+	const windowedSystemData = useMemo(
+		() => ({
+			...systemData,
+			systemStats: windowedSystemStats,
+			containerData: windowedContainerData,
+			chartData: windowedChartData,
+		}),
+		[systemData, windowedSystemStats, windowedContainerData, windowedChartData]
+	)
 
 	useEffect(() => {
 		if (system.name) {
@@ -303,7 +362,7 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 
 	const isUp = system.status === SystemStatus.Up
 	const isDown = system.status === SystemStatus.Down
-	const coreProps = { chartData, grid: true, dataEmpty, showMax, isLongerChart, maxValues }
+	const coreProps = { chartData: windowedChartData, grid: true, dataEmpty, showMax, isLongerChart, maxValues }
 
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col gap-2.5 py-0.5">
@@ -328,8 +387,38 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 					)}
 				</div>
 
-				<div className="shrink-0">
-					<ChartTimeSelect className="h-8 w-28 text-xs" agentVersion={chartData.agentVersion} />
+				{/* Persisted segmented time-window selector (no dropdown) */}
+				<div
+					data-swipe-ignore="true"
+					className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#08080b] p-0.5"
+				>
+					{LIVE_WINDOWS.map(({ id: winId, label }) => {
+						const active = liveWindow === winId
+						return (
+							<button
+								key={winId}
+								type="button"
+								aria-pressed={active}
+								onClick={() => setLiveWindow(winId)}
+								className={cn(
+									"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums touch-manipulation transition-[background-color,color,transform] duration-150 active:scale-95",
+									active
+										? "bg-white/[0.14] text-[#f5f4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
+										: "text-muted-foreground/60 hover:text-foreground/85"
+								)}
+							>
+								{winId === "RT" && (
+									<span
+										className={cn(
+											"size-1.5 rounded-full",
+											active ? "bg-[#d8c39e] shadow-[0_0_6px_rgba(216,195,158,0.75)]" : "bg-muted-foreground/40"
+										)}
+									/>
+								)}
+								<span>{label}</span>
+							</button>
+						)
+					})}
 				</div>
 			</header>
 
@@ -339,29 +428,29 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 					<>
 						<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 							<CpuChart {...coreProps} />
-							<LoadAverageChart chartData={chartData} grid dataEmpty={dataEmpty} />
+							<LoadAverageChart chartData={windowedChartData} grid dataEmpty={dataEmpty} />
 						</div>
-						<CpuThreadsGrid systemStats={systemStats} />
+						<CpuThreadsGrid systemStats={windowedSystemStats} />
 					</>
 				)}
 
 				{section === "memory" && (
 					<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 						<MemoryChart {...coreProps} />
-						<MemoryBreakdownCard systemStats={systemStats} />
-						<SwapChart chartData={chartData} grid dataEmpty={dataEmpty} systemStats={systemStats} />
+						<MemoryBreakdownCard systemStats={windowedSystemStats} />
+						<SwapChart chartData={windowedChartData} grid dataEmpty={dataEmpty} systemStats={windowedSystemStats} />
 					</div>
 				)}
 
 				{section === "io" && (
 					<>
 						<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
-							<BandwidthChart {...coreProps} systemStats={systemStats} />
-							<RootDiskCharts systemData={systemData} />
-							<TcpConnectionsChart chartData={chartData} grid dataEmpty={dataEmpty} />
+							<BandwidthChart {...coreProps} systemStats={windowedSystemStats} />
+							<RootDiskCharts systemData={windowedSystemData} />
+							<TcpConnectionsChart chartData={windowedChartData} grid dataEmpty={dataEmpty} />
 							<WiFiChart system={system} {...coreProps} />
 						</div>
-						<ExtraFsCharts systemData={systemData} />
+						<ExtraFsCharts systemData={windowedSystemData} />
 					</>
 				)}
 
@@ -376,13 +465,13 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 				{section === "gpu" &&
 					(hasGpu && lastGpus ? (
 						<GpuCharts
-							chartData={chartData}
+							chartData={windowedChartData}
 							grid
 							dataEmpty={dataEmpty}
 							lastGpus={lastGpus as Record<string, GPUData>}
 							hasGpuEnginesData={hasGpuEnginesData}
 						>
-							{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid dataEmpty={dataEmpty} />}
+							{hasGpuPowerData && <GpuPowerChart chartData={windowedChartData} grid dataEmpty={dataEmpty} />}
 						</GpuCharts>
 					) : (
 						<div className="flex h-44 items-center justify-center gap-2 text-xs text-muted-foreground/65">
@@ -394,24 +483,24 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 				{section === "apps" &&
 					(hasContainers ? (
 						<>
-							<LiveWorkloadsStrip containerData={containerData} />
+							<LiveWorkloadsStrip containerData={windowedContainerData} />
 							<div className="grid grid-cols-1 gap-3 landscape:grid-cols-2 lg:grid-cols-2">
 								<ContainerCpuChart
-									chartData={chartData}
+									chartData={windowedChartData}
 									grid
 									dataEmpty={dataEmpty}
 									isPodman={isPodman}
 									cpuConfig={containerChartConfigs.cpu}
 								/>
 								<ContainerMemoryChart
-									chartData={chartData}
+									chartData={windowedChartData}
 									grid
 									dataEmpty={dataEmpty}
 									isPodman={isPodman}
 									memoryConfig={containerChartConfigs.memory}
 								/>
 								<ContainerNetworkChart
-									chartData={chartData}
+									chartData={windowedChartData}
 									grid
 									dataEmpty={dataEmpty}
 									isPodman={isPodman}
