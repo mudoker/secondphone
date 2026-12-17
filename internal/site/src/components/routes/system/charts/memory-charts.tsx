@@ -182,11 +182,33 @@ export function SwapChart({
 		return null
 	}
 	const totalSwap = lastStats?.swap?.[0] ?? gbToBytes(lastStats?.s) ?? 0
+	let maxUsedSwap = 0
+	for (const rec of systemStats) {
+		const used = rec.stats?.swap?.[1] ?? gbToBytes(rec.stats?.su) ?? 0
+		if (used > maxUsedSwap) maxUsedSwap = used
+	}
+	// Dynamically scale Y-axis to actual swap usage (+25% headroom) instead of total swap capacity
+	const dynamicMax =
+		maxUsedSwap > 0
+			? Math.min(totalSwap > 0 ? totalSwap : Number.POSITIVE_INFINITY, Math.max(maxUsedSwap * 1.25, 1024 * 1024))
+			: totalSwap
+	const totalFormatted = totalSwap > 0 ? formatBytes(totalSwap, false, Unit.Bytes, false) : null
+	const totalLabel = totalFormatted
+		? `${toFixedFloat(totalFormatted.value, totalFormatted.value >= 10 ? 1 : 2)} ${totalFormatted.unit}`
+		: null
+
 	return (
-		<ChartCard empty={dataEmpty} grid={grid} title={t`Swap Usage`} description={t`Swap space used by the system`}>
+		<ChartCard
+			empty={dataEmpty}
+			grid={grid}
+			title={t`Swap Usage`}
+			description={
+				totalLabel ? `${t`Swap space used by the system`} · ${totalLabel} total` : t`Swap space used by the system`
+			}
+		>
 			<AreaChartDefault
 				chartData={chartData}
-				domain={[0, totalSwap]}
+				domain={[0, dynamicMax]}
 				contentFormatter={contentFormatter}
 				tickFormatter={tickFormatter}
 				dataPoints={[

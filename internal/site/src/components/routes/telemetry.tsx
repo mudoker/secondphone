@@ -121,8 +121,8 @@ const MemoryBreakdownCard = memo(function MemoryBreakdownCard({
 	const usedBytes = stats.mem?.[1] ?? (stats.mu ? stats.mu * 1024 ** 3 : 0)
 	const cacheBytes = stats.mem?.[2] ?? (stats.mb ? stats.mb * 1024 ** 3 : 0)
 	const availBytes = Math.max(0, totalBytes - usedBytes - cacheBytes)
-	const swapTotalBytes = stats.s ? stats.s * 1024 ** 3 : 0
-	const swapUsedBytes = stats.su ? stats.su * 1024 ** 3 : 0
+	const swapTotalBytes = stats.swap?.[0] ?? (stats.s ? stats.s * 1024 ** 3 : 0)
+	const swapUsedBytes = stats.swap?.[1] ?? (stats.su ? stats.su * 1024 ** 3 : 0)
 
 	const fmt = (b: number) => {
 		const f = formatBytes(b, false, undefined, false)
