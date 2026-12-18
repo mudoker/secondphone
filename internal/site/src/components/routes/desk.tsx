@@ -38,6 +38,7 @@ interface DeskPrefs {
 	showSeconds: boolean
 	nightMode: boolean
 	mondayFirst: boolean
+	aodEnabled: boolean
 }
 
 const PREFS_KEY = "second-phone-desk-prefs-v3"
@@ -48,6 +49,7 @@ const DEFAULT_PREFS: DeskPrefs = {
 	showSeconds: false,
 	nightMode: false,
 	mondayFirst: true,
+	aodEnabled: true,
 }
 
 function loadPrefs(): DeskPrefs {
@@ -137,15 +139,21 @@ function useSmartClock(showSeconds: boolean): Date {
  *   iOS 16.4+/17/18 WebKit requires a visible (>=10px, opacity > 0) unmuted media element
  *   started inside a click/touchend user gesture to hold the display-sleep power assertion.
  */
-function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoElement | null> } {
+function useKeepAwake(enabled: boolean): {
+	awake: boolean
+	armNow: () => void
+	videoRef: React.RefObject<HTMLVideoElement | null>
+} {
 	const sentinelRef = useRef<WakeLockSentinel | null>(null)
 	const videoRef = useRef<HTMLVideoElement | null>(null)
+	const armRef = useRef<() => void>(() => {})
 	const [awake, setAwake] = useState(false)
 	const foreground = useStore($appForeground)
 
 	useEffect(() => {
-		if (!foreground) {
-			// App left: release every keep-awake assertion immediately so iOS can sleep the screen normally
+		if (!enabled || !foreground) {
+			// AOD disabled or app left: release every keep-awake assertion immediately so iOS sleeps normally
+			armRef.current = () => {}
 			sentinelRef.current?.release().catch(() => {})
 			sentinelRef.current = null
 			videoRef.current?.pause()
@@ -195,6 +203,9 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 			}
 		}
 
+		armRef.current = () => {
+			tryWake(true)
+		}
 		tryWake(false)
 
 		const onGesture = () => {
@@ -204,15 +215,16 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 		document.addEventListener("touchend", onGesture, { passive: true })
 		return () => {
 			active = false
+			armRef.current = () => {}
 			document.removeEventListener("click", onGesture)
 			document.removeEventListener("touchend", onGesture)
 			sentinelRef.current?.release().catch(() => {})
 			sentinelRef.current = null
 			videoRef.current?.pause()
 		}
-	}, [foreground])
+	}, [enabled, foreground])
 
-	return { awake, videoRef }
+	return { awake, armNow: () => armRef.current(), videoRef }
 }
 
 type IdleStage = "awake" | "dimmed" | "blackout"
@@ -354,11 +366,55 @@ export default memo(function DeskView() {
 		locked: "x" | "y" | null
 	} | null>(null)
 
-	const { awake, videoRef } = useKeepAwake()
-	const { stage: idleStage, wakeNow } = useIdlePowerStage(notesOpen, 45_000, 300_000)
+	const [aodBanner, setAodBanner] = useState<string | null>(null)
+	const aodBannerTimerRef = useRef<number | undefined>(undefined)
+	const tripleTapTimesRef = useRef<number[]>([])
+
+	const { awake, armNow, videoRef } = useKeepAwake(prefs.aodEnabled)
+	const { stage: idleStage, wakeNow } = useIdlePowerStage(notesOpen || !prefs.aodEnabled, 45_000, 300_000)
 	const isDimmed = idleStage !== "awake"
 	const isBlackout = idleStage === "blackout"
 	const [shiftX, shiftY] = useOledPixelShift()
+
+	const showAodBanner = useCallback((msg: string) => {
+		setAodBanner(msg)
+		window.clearTimeout(aodBannerTimerRef.current)
+		aodBannerTimerRef.current = window.setTimeout(() => setAodBanner(null), 1600)
+	}, [])
+
+	useEffect(() => () => window.clearTimeout(aodBannerTimerRef.current), [])
+
+	const toggleAod = useCallback(() => {
+		setPrefs((prev) => {
+			const nextEnabled = !prev.aodEnabled
+			const next = { ...prev, aodEnabled: nextEnabled }
+			savePrefs(next)
+			showAodBanner(nextEnabled ? "AOD Enabled" : "AOD Off")
+			return next
+		})
+	}, [showAodBanner])
+
+	const handleDeskSurfaceClick = useCallback(
+		(e: React.MouseEvent<HTMLDivElement>) => {
+			const target = e.target
+			if (
+				target instanceof HTMLElement &&
+				target.closest("button, a, input, textarea, select, [data-swipe-ignore='true']")
+			) {
+				return
+			}
+			const nowMs = performance.now()
+			const taps = tripleTapTimesRef.current.filter((t) => nowMs - t < 550)
+			taps.push(nowMs)
+			if (taps.length >= 3) {
+				tripleTapTimesRef.current = []
+				toggleAod()
+			} else {
+				tripleTapTimesRef.current = taps
+			}
+		},
+		[toggleAod]
+	)
 
 	useEffect(() => {
 		setRealtimeLowPower(isDimmed)
@@ -574,7 +630,10 @@ export default memo(function DeskView() {
 	const tempStr = activeSystem ? formatTemp(activeSystem.info?.dt, unitTemp) : null
 
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: triple-tap background gesture toggles Always-On Display
+		// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard users toggle via the AOD badge button in the header
 		<div
+			onClick={handleDeskSurfaceClick}
 			className="desk-surface relative flex flex-col justify-between overflow-x-hidden overflow-y-auto landscape:overflow-hidden"
 			data-night={night ? "true" : "false"}
 			data-dimmed={isDimmed ? "true" : "false"}
@@ -612,19 +671,43 @@ export default memo(function DeskView() {
 						isDimmed && "pointer-events-none opacity-0"
 					)}
 				>
-					<div className="flex items-center gap-3">
+					<div className="flex items-center gap-2.5">
 						<span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.18em] uppercase opacity-55">
 							<ExpandIcon className="h-3.5 w-3.5 stroke-[1.75]" />
 							<span>Second Phone</span>
 						</span>
-						{!awake && (
+						<button
+							type="button"
+							onClick={() => {
+								if (prefs.aodEnabled && !awake) {
+									armNow()
+									showAodBanner("AOD Armed")
+								} else {
+									toggleAod()
+								}
+							}}
+							title="Tap or triple-tap screen to toggle Always-On Display"
+							className={cn(
+								"desk-btn inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] touch-manipulation",
+								prefs.aodEnabled && awake
+									? "border-[#d8c39e]/35 bg-[#d8c39e]/10 text-[#d8c39e]"
+									: prefs.aodEnabled
+										? "border-white/20 bg-white/[0.06] text-[#f5f4f0]/80"
+										: "border-white/[0.1] bg-white/[0.02] text-white/40"
+							)}
+						>
 							<span
-								className="text-[10px] font-medium uppercase tracking-[0.16em]"
-								style={{ color: "var(--desk-accent)" }}
-							>
-								· Tap once for AOD
-							</span>
-						)}
+								className={cn(
+									"size-1.5 rounded-full",
+									prefs.aodEnabled && awake
+										? "bg-[#d8c39e] shadow-[0_0_6px_rgba(216,195,158,0.8)]"
+										: prefs.aodEnabled
+											? "bg-[#f5f4f0]/75"
+											: "border border-white/35 bg-transparent"
+								)}
+							/>
+							<span>{!prefs.aodEnabled ? "AOD OFF" : awake ? "AOD ON" : "AOD · TAP"}</span>
+						</button>
 						{isOffline && (
 							<span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.16em] opacity-60">
 								<WifiOffIcon className="h-3 w-3" />
@@ -1028,6 +1111,13 @@ export default memo(function DeskView() {
 							</button>
 						</form>
 					</aside>
+				</div>
+			)}
+
+			{/* Subtle glassmorphism toast pill when triple-tap toggles AOD */}
+			{aodBanner && (
+				<div className="pointer-events-none fixed left-1/2 top-[max(1rem,env(safe-area-inset-top))] z-50 -translate-x-1/2 rounded-full border border-white/[0.16] bg-[#0b0b0f]/90 px-4 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#d8c39e] backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.9)]">
+					{aodBanner}
 				</div>
 			)}
 
