@@ -2,6 +2,7 @@
 import type { PreinitializedMapStore } from "nanostores"
 import { pb } from "@/lib/api"
 import { $appForeground } from "@/lib/foreground"
+import { pushRealtimeSample } from "@/lib/realtimeMetrics"
 import {
 	$allSystemsById,
 	$allSystemsByName,
@@ -10,7 +11,7 @@ import {
 	$systemsLoaded,
 	$upSystems,
 } from "@/lib/stores"
-import type { SystemInfo, SystemRecord } from "@/types"
+import type { ContainerStatsRecord, PveGuestStats, SystemInfo, SystemRecord, SystemStats } from "@/types"
 import { SystemStatus } from "./enums"
 
 const getCollection = () => pb.collection<SystemRecord>("systems")
@@ -71,8 +72,18 @@ function syncRealtimeMetrics() {
 		pb.realtime
 			.subscribe(
 				"rt_metrics",
-				(data: { info?: SystemInfo }) => {
-					if (!active || !data?.info) return
+				(data: {
+					info?: SystemInfo
+					stats?: SystemStats
+					container?: ContainerStatsRecord[]
+					pve?: PveGuestStats[]
+				}) => {
+					if (!active || !data) return
+					// Feed the shared 300s telemetry buffer for all charts (Core, Memory, GPU, Apps, etc.)
+					if (data.stats) {
+						pushRealtimeSample(id, data)
+					}
+					if (!data.info) return
 					const now = performance.now()
 					const last = rtLastPush.get(id) ?? 0
 					if (now - last < RT_THROTTLE_MS) return

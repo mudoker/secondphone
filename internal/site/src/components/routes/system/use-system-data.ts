@@ -6,6 +6,7 @@ import { useContainerChartConfigs } from "@/components/charts/hooks"
 import { pb, queueUserSettings } from "@/lib/api"
 import { SystemStatus } from "@/lib/enums"
 import { $appForeground } from "@/lib/foreground"
+import { $realtimeBuffers, getRealtimeBuffer } from "@/lib/realtimeMetrics"
 import {
 	$allSystemsById,
 	$allSystemsByName,
@@ -27,24 +28,13 @@ import type {
 	ChartSync,
 	ContainerRecord,
 	ContainerStatsRecord,
-	PveGuestStats,
 	PveStatsRecord,
 	SystemDetailsRecord,
-	SystemInfo,
 	SystemRecord,
-	SystemStats,
 	SystemStatsRecord,
 } from "@/types"
 import { $router, navigate } from "../../router"
-import {
-	appendData,
-	cache,
-	getStats,
-	makeContainerData,
-	makeContainerPoint,
-	makePveData,
-	makePvePoint,
-} from "./chart-data"
+import { appendData, cache, getStats, makeContainerData, makePveData } from "./chart-data"
 
 export type SystemData = ReturnType<typeof useSystemData>
 
@@ -53,6 +43,7 @@ export function useSystemData(id: string) {
 	const systems = useStore($systems)
 	const chartTime = useStore($chartTime)
 	const foreground = useStore($appForeground)
+	const realtimeBuffers = useStore($realtimeBuffers)
 	const maxValues = useStore($maxValues)
 	const chartSync = useStore($chartSync)
 	const [grid, _setGrid] = useState<boolean>(
@@ -103,18 +94,28 @@ export function useSystemData(id: string) {
 		setActiveTabRaw(tab)
 		setMountedTabs((prev) => (prev.has(tab) ? prev : new Set([...prev, tab])))
 	}
-	const [system, setSystem] = useState({} as SystemRecord)
-	const [systemStats, setSystemStats] = useState([] as SystemStatsRecord[])
-	const [containerData, setContainerData] = useState([] as ChartData["containerData"])
-	const [pveData, setPveData] = useState([] as ChartData["containerData"])
+	const [system, setSystem] = useState<SystemRecord>(
+		() => $allSystemsById.get()[id] ?? $allSystemsByName.get()[id] ?? ({} as SystemRecord)
+	)
+	const [systemStats, setSystemStats] = useState<SystemStatsRecord[]>(() =>
+		chartTime === "1m" ? getRealtimeBuffer(id).systemStats : []
+	)
+	const [containerData, setContainerData] = useState<ChartData["containerData"]>(() =>
+		chartTime === "1m" ? getRealtimeBuffer(id).containerData : []
+	)
+	const [pveData, setPveData] = useState<ChartData["containerData"]>(() =>
+		chartTime === "1m" ? getRealtimeBuffer(id).pveData : []
+	)
 	const persistChartTime = useRef(false)
 	const statsRequestId = useRef(0)
-	const [chartLoading, setChartLoading] = useState(true)
+	const [chartLoading, setChartLoading] = useState(
+		() => !(chartTime === "1m" && getRealtimeBuffer(id).systemStats.length > 0)
+	)
 	const [details, setDetails] = useState<SystemDetailsRecord>({} as SystemDetailsRecord)
 
 	useEffect(() => {
 		return () => {
-			if (!persistChartTime.current) {
+			if (!persistChartTime.current && $chartTime.get() !== "1m") {
 				$chartTime.set(getUserChartTime())
 			}
 			persistChartTime.current = false
@@ -206,17 +207,9 @@ export function useSystemData(id: string) {
 		}
 	}, [system.id])
 
-	// subscribe to realtime metrics if chart time is 1m (only while the app is in the foreground)
+	// Read live 1s metrics directly from the single shared realtime buffer (zero duplicate SSE streams,
+	// never resets or gets stuck when swiping between Core, Memory, Net/Disk, Thermal, GPU, and Apps)
 	useEffect(() => {
-		let unsub = () => {}
-		// subscribe() resolves only after the server confirms the subscription. If the
-		// effect is cleaned up before that (e.g. switching back to 1h quickly, or a slow
-		// realtime connection behind a proxy), unsub is still the no-op above, so the
-		// subscription would stay active and its 1m points would overwrite the history.
-		let cancelled = false
-		if (!foreground) {
-			return
-		}
 		if (!system.id || chartTime !== "1m") {
 			return
 		}
@@ -224,54 +217,15 @@ export function useSystemData(id: string) {
 			$chartTime.set("1h")
 			return
 		}
-		let isFirst = true
-		const { expectedInterval } = chartTimeData["1m"]
-		pb.realtime
-			.subscribe(
-				`rt_metrics`,
-				(data: { container: ContainerStatsRecord[]; pve?: PveGuestStats[]; info: SystemInfo; stats: SystemStats }) => {
-					if (cancelled) {
-						return
-					}
-					const now = Date.now()
-					const statsPoint = { created: now, stats: data.stats } as SystemStatsRecord
-					const containerPoint =
-						data.container?.length > 0
-							? makeContainerPoint(now, data.container as unknown as ContainerStatsRecord["stats"])
-							: null
-					const pvePoint = data.pve?.length ? makePvePoint(now, data.pve) : null
-					// on first message, make sure we clear out data from other time periods
-					if (isFirst) {
-						isFirst = false
-						setSystemStats([statsPoint])
-						setContainerData(containerPoint ? [containerPoint] : [])
-						setPveData(pvePoint ? [pvePoint] : [])
-						return
-					}
-					setSystemStats((prev) => appendData(prev, [statsPoint], expectedInterval, 300))
-					if (containerPoint) {
-						setContainerData((prev) => appendData(prev, [containerPoint], expectedInterval, 300))
-					}
-					setPveData((prev) => {
-						if (!pvePoint && !prev.length) return prev
-						// Keep the window moving even when no guests are running.
-						return appendData(prev, [pvePoint ?? makePvePoint(now, [])], expectedInterval, 300)
-					})
-				},
-				{ query: { system: system.id } }
-			)
-			.then((us) => {
-				if (cancelled) {
-					us()
-					return
-				}
-				unsub = us
-			})
-		return () => {
-			cancelled = true
-			unsub?.()
+		const buf = realtimeBuffers[system.id]
+		if (!buf || !buf.systemStats.length) {
+			return
 		}
-	}, [chartTime, system.id, foreground])
+		setSystemStats(buf.systemStats)
+		setContainerData(buf.containerData)
+		setPveData(buf.pveData)
+		setChartLoading(false)
+	}, [chartTime, system.id, system.status, system?.info?.v, realtimeBuffers, foreground])
 
 	const agentVersion = useMemo(() => parseSemVer(system?.info?.v), [system?.info?.v])
 
