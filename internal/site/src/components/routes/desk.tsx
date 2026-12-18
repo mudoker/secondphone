@@ -16,6 +16,7 @@ import {
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { $router, navigate, prependBasePath } from "@/components/router"
 import { Unit } from "@/lib/enums"
+import { $appForeground } from "@/lib/foreground"
 import { $alerts, $systems, $userSettings } from "@/lib/stores"
 import { setRealtimeLowPower } from "@/lib/systemsManager"
 import { cn } from "@/lib/utils"
@@ -107,8 +108,10 @@ function formatTemp(celsius: number | undefined, unitTemp: Unit | undefined): st
 
 function useSmartClock(showSeconds: boolean): Date {
 	const [now, setNow] = useState(() => new Date())
+	const foreground = useStore($appForeground)
 
 	useEffect(() => {
+		if (!foreground) return // fully stopped while the app is not on screen
 		let timerId: number | undefined
 		const schedule = () => {
 			const current = new Date()
@@ -118,21 +121,11 @@ function useSmartClock(showSeconds: boolean): Date {
 				: 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds()) + 25
 			timerId = window.setTimeout(schedule, delay)
 		}
-		const handleVisibility = () => {
-			if (document.visibilityState === "visible") {
-				window.clearTimeout(timerId)
-				schedule()
-			} else {
-				window.clearTimeout(timerId)
-			}
-		}
 		schedule()
-		document.addEventListener("visibilitychange", handleVisibility)
 		return () => {
 			window.clearTimeout(timerId)
-			document.removeEventListener("visibilitychange", handleVisibility)
 		}
-	}, [showSeconds])
+	}, [showSeconds, foreground])
 
 	return now
 }
@@ -148,8 +141,17 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 	const sentinelRef = useRef<WakeLockSentinel | null>(null)
 	const videoRef = useRef<HTMLVideoElement | null>(null)
 	const [awake, setAwake] = useState(false)
+	const foreground = useStore($appForeground)
 
 	useEffect(() => {
+		if (!foreground) {
+			// App left: release every keep-awake assertion immediately so iOS can sleep the screen normally
+			sentinelRef.current?.release().catch(() => {})
+			sentinelRef.current = null
+			videoRef.current?.pause()
+			setAwake(false)
+			return
+		}
 		let active = true
 
 		const tryWake = async (fromGesture: boolean) => {
@@ -198,22 +200,17 @@ function useKeepAwake(): { awake: boolean; videoRef: React.RefObject<HTMLVideoEl
 		const onGesture = () => {
 			tryWake(true)
 		}
-		const onVis = () => {
-			if (document.visibilityState === "visible") tryWake(false)
-		}
 		document.addEventListener("click", onGesture, { passive: true })
 		document.addEventListener("touchend", onGesture, { passive: true })
-		document.addEventListener("visibilitychange", onVis)
 		return () => {
 			active = false
 			document.removeEventListener("click", onGesture)
 			document.removeEventListener("touchend", onGesture)
-			document.removeEventListener("visibilitychange", onVis)
 			sentinelRef.current?.release().catch(() => {})
 			sentinelRef.current = null
 			videoRef.current?.pause()
 		}
-	}, [])
+	}, [foreground])
 
 	return { awake, videoRef }
 }
@@ -234,9 +231,11 @@ function useIdlePowerStage(
 ): { stage: IdleStage; wakeNow: () => void } {
 	const [stage, setStage] = useState<IdleStage>("awake")
 	const resetRef = useRef<() => void>(() => {})
+	const foreground = useStore($appForeground)
 
 	useEffect(() => {
-		if (disabled) {
+		if (disabled || !foreground) {
+			// no idle timers at all while disabled or while the app is in the background
 			setStage("awake")
 			return
 		}
@@ -259,7 +258,7 @@ function useIdlePowerStage(
 			window.removeEventListener("pointerdown", reset)
 			window.removeEventListener("keydown", reset)
 		}
-	}, [disabled, dimAfterMs, blackoutAfterMs])
+	}, [disabled, foreground, dimAfterMs, blackoutAfterMs])
 
 	return { stage, wakeNow: () => resetRef.current() }
 }
@@ -279,16 +278,15 @@ const PIXEL_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 
 function useOledPixelShift(): readonly [number, number] {
 	const [idx, setIdx] = useState(0)
+	const foreground = useStore($appForeground)
 	useEffect(() => {
 		const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		if (reduced) return
+		if (reduced || !foreground) return
 		const id = window.setInterval(() => {
-			if (document.visibilityState === "visible") {
-				setIdx((prev) => (prev + 1) % PIXEL_OFFSETS.length)
-			}
+			setIdx((prev) => (prev + 1) % PIXEL_OFFSETS.length)
 		}, 180_000)
 		return () => window.clearInterval(id)
-	}, [])
+	}, [foreground])
 	return PIXEL_OFFSETS[idx]
 }
 

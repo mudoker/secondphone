@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useContainerChartConfigs } from "@/components/charts/hooks"
 import { pb, queueUserSettings } from "@/lib/api"
 import { SystemStatus } from "@/lib/enums"
+import { $appForeground } from "@/lib/foreground"
 import {
 	$allSystemsById,
 	$allSystemsByName,
@@ -51,6 +52,7 @@ export function useSystemData(id: string) {
 	const direction = useStore($direction)
 	const systems = useStore($systems)
 	const chartTime = useStore($chartTime)
+	const foreground = useStore($appForeground)
 	const maxValues = useStore($maxValues)
 	const chartSync = useStore($chartSync)
 	const [grid, _setGrid] = useState<boolean>(
@@ -202,9 +204,9 @@ export function useSystemData(id: string) {
 		return () => {
 			cancelled = true
 		}
-	}, [system])
+	}, [system.id])
 
-	// subscribe to realtime metrics if chart time is 1m
+	// subscribe to realtime metrics if chart time is 1m (only while the app is in the foreground)
 	useEffect(() => {
 		let unsub = () => {}
 		// subscribe() resolves only after the server confirms the subscription. If the
@@ -212,6 +214,9 @@ export function useSystemData(id: string) {
 		// realtime connection behind a proxy), unsub is still the no-op above, so the
 		// subscription would stay active and its 1m points would overwrite the history.
 		let cancelled = false
+		if (!foreground) {
+			return
+		}
 		if (!system.id || chartTime !== "1m") {
 			return
 		}
@@ -266,7 +271,7 @@ export function useSystemData(id: string) {
 			cancelled = true
 			unsub?.()
 		}
-	}, [chartTime, system.id])
+	}, [chartTime, system.id, foreground])
 
 	const agentVersion = useMemo(() => parseSemVer(system?.info?.v), [system?.info?.v])
 

@@ -297,6 +297,14 @@ a,
 }
 
 /* Always-On OLED Desk Mode — Quiet Luxury Monochrome Obsidian */
+/* Foreground-only: freeze every CSS animation / transition while the app is backgrounded */
+:root[data-app-hidden="true"] *,
+:root[data-app-hidden="true"] *::before,
+:root[data-app-hidden="true"] *::after {
+	animation-play-state: paused !important;
+	transition: none !important;
+}
+
 .desk-surface {
 	--ease-apple-out: cubic-bezier(0.23, 1, 0.32, 1);
 	--ease-apple-drawer: cubic-bezier(0.32, 0.72, 0, 1);

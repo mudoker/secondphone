@@ -1,6 +1,7 @@
 /** biome-ignore-all lint/suspicious/noAssignInExpressions: it's fine :) */
 import type { PreinitializedMapStore } from "nanostores"
 import { pb } from "@/lib/api"
+import { $appForeground } from "@/lib/foreground"
 import {
 	$allSystemsById,
 	$allSystemsByName,
@@ -43,7 +44,7 @@ function stopRealtimeMetrics() {
 }
 
 function syncRealtimeMetrics() {
-	if (lowPowerMode || (typeof document !== "undefined" && document.visibilityState === "hidden")) {
+	if (lowPowerMode || !$appForeground.get()) {
 		stopRealtimeMetrics()
 		return
 	}
@@ -223,7 +224,7 @@ export async function subscribe() {
 	}
 	if (!visibilityBound && typeof document !== "undefined") {
 		visibilityBound = true
-		document.addEventListener("visibilitychange", syncRealtimeMetrics)
+		$appForeground.listen(() => syncRealtimeMetrics())
 		$upSystems.listen(() => syncRealtimeMetrics())
 	}
 	syncRealtimeMetrics()

@@ -26,7 +26,10 @@ import {
 	defaultLayoutWidth,
 } from "@/lib/stores.ts"
 import * as systemsManager from "@/lib/systemsManager.ts"
+import { $appForeground, bindForegroundLifecycle } from "@/lib/foreground.ts"
 import type { BeszelInfo, UpdateInfo } from "./types"
+
+bindForegroundLifecycle()
 
 const Desk = lazy(() => import("@/components/routes/desk.tsx"))
 const Home = lazy(() => import("@/components/routes/home.tsx"))
@@ -100,11 +103,25 @@ const DataBootstrap = memo(() => {
 		})
 		updateUserSettings()
 		systemsManager.init()
-		systemsManager.refresh().then(systemsManager.subscribe).then(alertManager.refresh).then(alertManager.subscribe)
-		return () => {
-			unsubscribeAuth()
+		const startStreams = () =>
+			systemsManager.refresh().then(systemsManager.subscribe).then(alertManager.refresh).then(alertManager.subscribe)
+		const stopStreams = () => {
 			alertManager.unsubscribe()
 			systemsManager.unsubscribe()
+			// closes the underlying SSE connection so the phone's Wi-Fi radio can fully idle
+			pb.realtime.unsubscribe().catch(() => {})
+		}
+		if ($appForeground.get()) startStreams()
+
+		// Foreground-only: tear down every network stream when the app is left, rebuild on return
+		const unsubscribeForeground = $appForeground.listen((foreground) => {
+			if (foreground) startStreams()
+			else stopStreams()
+		})
+		return () => {
+			unsubscribeAuth()
+			unsubscribeForeground()
+			stopStreams()
 		}
 	}, [])
 	return null
@@ -160,7 +177,7 @@ const Layout = () => {
 		if (!currentScript) return
 
 		const checkUpdate = () => {
-			if (document.visibilityState !== "visible") return
+			if (!$appForeground.get()) return
 			fetch(`${window.location.origin}/?_v=${Date.now()}`, { cache: "no-store" })
 				.then((r) => (r.ok ? r.text() : ""))
 				.then((html) => {
@@ -172,11 +189,27 @@ const Layout = () => {
 				.catch(() => {})
 		}
 
-		const id = window.setInterval(checkUpdate, 600_000)
-		document.addEventListener("visibilitychange", checkUpdate)
-		return () => {
+		let id: number | undefined
+		const stop = () => {
 			window.clearInterval(id)
-			document.removeEventListener("visibilitychange", checkUpdate)
+			id = undefined
+		}
+		const start = () => {
+			stop()
+			id = window.setInterval(checkUpdate, 600_000)
+		}
+		if ($appForeground.get()) start()
+		const unsubscribeForeground = $appForeground.listen((foreground) => {
+			if (foreground) {
+				checkUpdate()
+				start()
+			} else {
+				stop()
+			}
+		})
+		return () => {
+			stop()
+			unsubscribeForeground()
 		}
 	}, [])
 

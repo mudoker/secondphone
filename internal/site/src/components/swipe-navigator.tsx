@@ -1,5 +1,7 @@
+import { useStore } from "@nanostores/react"
 import { ClockIcon } from "lucide-react"
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef } from "react"
+import { $appForeground } from "@/lib/foreground"
 import { cn } from "@/lib/utils"
 
 function isSwipeBlocked(target: EventTarget | null): boolean {
@@ -170,6 +172,26 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 	}, [activeIndex, count, renderSlides, startSpring])
 
 	useEffect(() => () => stopSpring(), [stopSpring])
+
+	// Foreground-only: never keep an animation frame loop alive while the app is backgrounded.
+	// Snap straight to the resting slide (no catch-up animation when the user returns).
+	const foreground = useStore($appForeground)
+	useEffect(() => {
+		if (foreground) return
+		stopSpring()
+		gestureRef.current = null
+		const p = physRef.current
+		const rest = wrapIndex(Math.round(p.targetPos), count)
+		p.pos = rest
+		p.targetPos = rest
+		p.v = 0
+		renderSlides(rest, false)
+		if (p.pendingIndex !== null) {
+			const commitIdx = p.pendingIndex
+			p.pendingIndex = null
+			onIndexChange(commitIdx)
+		}
+	}, [foreground, count, renderSlides, stopSpring, onIndexChange])
 
 	const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
 		if (gestureRef.current || e.button !== 0) return
