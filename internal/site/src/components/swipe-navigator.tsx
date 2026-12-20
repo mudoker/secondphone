@@ -35,11 +35,11 @@ interface SwipePagerProps {
 	clockIndex?: number
 }
 
-// Critically damped luxury spring (2 * sqrt(210) ≈ 29.0): crisp, silky, zero bounce or stutter
-const SPRING_STIFFNESS = 210
-const SPRING_DAMPING = 29
-const SPRING_MAX_DURATION_MS = 380
-const SPRING_KEYFRAMES = 28
+// Critically damped luxury spring (2 * sqrt(280) ≈ 33.47): crisp velvet tail down to sub-pixel rest, zero bounce
+const SPRING_STIFFNESS = 280
+const SPRING_DAMPING = 33.5
+const SPRING_MAX_DURATION_MS = 650
+const SPRING_KEYFRAMES = 48
 
 interface SpringSample {
 	pos: number
@@ -88,8 +88,19 @@ function sampleSpringCurve(
 		pos += v * stepDt
 		elapsed += stepDt
 		raw.push({ pos, v })
-		if (Math.abs(pos - targetPos) < 0.0012 && Math.abs(v) < 0.02) {
+		if (Math.abs(pos - targetPos) < 0.00025 && Math.abs(v) < 0.005) {
 			break
+		}
+	}
+
+	// Smoothly absorb any tiny residual error across the final samples instead of snapping on frame N
+	const residual = targetPos - raw[raw.length - 1].pos
+	if (Math.abs(residual) > 0) {
+		const tail = Math.min(4, raw.length)
+		for (let i = 0; i < tail; i++) {
+			const weight = (i + 1) / tail
+			const idx = raw.length - tail + i
+			raw[idx] = { pos: raw[idx].pos + residual * weight, v: raw[idx].v * (1 - weight) }
 		}
 	}
 	raw[raw.length - 1] = { pos: targetPos, v: 0 }
@@ -187,6 +198,8 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 			flightRef.current = null
 			flight.cancelled = true
 			const sampled = sampleFlightState(flight)
+			// Write the current inline transform BEFORE cancelling WAAPI so WebKit never flashes the pre-flight frame
+			renderSlides(sampled.pos, true)
 			for (const anim of flight.anims) {
 				try {
 					anim.cancel()
@@ -200,7 +213,7 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 			}
 			return sampled
 		},
-		[sampleFlightState]
+		[renderSlides, sampleFlightState]
 	)
 
 	const startSpring = useCallback(
@@ -289,12 +302,13 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 					const canonical = wrapIndex(Math.round(targetPos), count)
 					p.pos = canonical
 					p.targetPos = canonical
+					// Commit the settled inline transform BEFORE cancelling WAAPI to prevent a WebKit snap-back flash
+					renderSlides(canonical, false)
 					for (const anim of flight.anims) {
 						try {
 							anim.cancel()
 						} catch {}
 					}
-					renderSlides(canonical, false)
 					$isSwiping.set(false)
 					onSettled?.()
 				})
