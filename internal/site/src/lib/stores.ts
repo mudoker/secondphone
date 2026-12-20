@@ -155,3 +155,6 @@ export const $copyContent = atom("")
 
 /** Direction for localization */
 export const $direction = atom<"ltr" | "rtl">("ltr")
+
+/** True while a horizontal swipe drag or GPU spring glide is active (pauses heavy chart re-renders) */
+export const $isSwiping = atom(false)

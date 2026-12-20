@@ -16,6 +16,7 @@ import {
 	$containerStackFilter,
 	$containerStacks,
 	$direction,
+	$isSwiping,
 	$maxValues,
 	$proxmoxFilter,
 	$systems,
@@ -40,6 +41,7 @@ export type SystemData = ReturnType<typeof useSystemData>
 
 export function useSystemData(id: string) {
 	const direction = useStore($direction)
+	const isSwiping = useStore($isSwiping)
 	const systems = useStore($systems)
 	const chartTime = useStore($chartTime)
 	const foreground = useStore($appForeground)
@@ -208,9 +210,10 @@ export function useSystemData(id: string) {
 	}, [system.id])
 
 	// Read live 1s metrics directly from the single shared realtime buffer (zero duplicate SSE streams,
-	// never resets or gets stuck when swiping between Core, Memory, Net/Disk, Thermal, GPU, and Apps)
+	// never resets or gets stuck when swiping between Core, Memory, Net/Disk, Thermal, GPU, and Apps).
+	// Pauses state updates while swiping so Recharts SVGs never block the gesture/glide frame budget.
 	useEffect(() => {
-		if (!system.id || chartTime !== "1m") {
+		if (!system.id || chartTime !== "1m" || isSwiping) {
 			return
 		}
 		if (system.status !== SystemStatus.Up || parseSemVer(system?.info?.v).minor < 13) {
@@ -225,7 +228,7 @@ export function useSystemData(id: string) {
 		setContainerData(buf.containerData)
 		setPveData(buf.pveData)
 		setChartLoading(false)
-	}, [chartTime, system.id, system.status, system?.info?.v, realtimeBuffers, foreground])
+	}, [chartTime, system.id, system.status, system?.info?.v, realtimeBuffers, foreground, isSwiping])
 
 	const agentVersion = useMemo(() => parseSemVer(system?.info?.v), [system?.info?.v])
 
