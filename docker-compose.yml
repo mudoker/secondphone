@@ -1,0 +1,68 @@
+services:
+  hub:
+    build:
+      context: .
+      target: hub
+    image: second-phone-hub:local
+    container_name: second-phone-hub
+    restart: unless-stopped
+    network_mode: host
+    user: "${PUID:-1000}:${PGID:-1000}"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - GOMEMLIMIT=64MiB
+    command: ["serve", "--http=${HUB_HOST:-0.0.0.0}:${HUB_PORT:-8090}", "--dir=/beszel_data"]
+    volumes:
+      - ./beszel_data:/beszel_data
+      - /etc/localtime:/etc/localtime:ro
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "/beszel", "health", "--url", "http://127.0.0.1:${HUB_PORT:-8090}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  agent:
+    build:
+      context: .
+      target: agent
+    image: second-phone-agent:local
+    container_name: second-phone-agent
+    restart: unless-stopped
+    network_mode: host
+    pid: host
+    depends_on:
+      hub:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - GOMEMLIMIT=48MiB
+      - HUB_PORT=${HUB_PORT:-8090}
+      - LISTEN=${AGENT_HOST:-127.0.0.1}:${AGENT_PORT:-45876}
+    volumes:
+      - second_phone_agent_data:/var/lib/beszel-agent
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/localtime:/etc/localtime:ro
+      # Optional: expose host libnvidia-ml for NVIDIA NVML telemetry without NVIDIA Container Toolkit
+      - /usr/lib/libnvidia-ml.so.1:/usr/lib/x86_64-linux-gnu/libnvidia-ml.so.1:ro
+    devices:
+      - /dev/nvidia0:/dev/nvidia0
+      - /dev/nvidiactl:/dev/nvidiactl
+      - /dev/nvidia-modeset:/dev/nvidia-modeset
+      - /dev/nvidia-uvm:/dev/nvidia-uvm
+      - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
+    mem_limit: 96m
+    healthcheck:
+      test: ["CMD", "/beszel-agent", "health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  second_phone_agent_data:

@@ -33,6 +33,11 @@ coverage
 
 # Docker files
 dockerfile_*
+docker-compose*.yml
+
+# Local environment and documentation assets
+.env
+docs
 
 # Temporary files
 *.tmp
