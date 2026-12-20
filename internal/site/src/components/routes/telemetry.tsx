@@ -248,9 +248,17 @@ const LiveWorkloadsStrip = memo(function LiveWorkloadsStrip({
 	)
 })
 
-const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string; section: TelemetrySection }) {
+const TelemetryDeck = memo(function TelemetryDeck({
+	id,
+	section,
+	active = true,
+}: {
+	id: string
+	section: TelemetrySection
+	active?: boolean
+}) {
 	const { t } = useLingui()
-	const systemData = useSystemData(id)
+	const systemData = useSystemData(id, active)
 
 	const {
 		system,
@@ -315,10 +323,10 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 	)
 
 	useEffect(() => {
-		if (system.name) {
+		if (active && system.name) {
 			document.title = `${system.name} · ${meta.title} / Second Phone`
 		}
-	}, [system.name, meta.title, t])
+	}, [active, system.name, meta.title, t])
 
 	const hasContainers = !!system.info?.cn?.[0] || !!system.info?.cn?.[1] || containerData.length > 0
 	const hasGpu = system.info?.g !== undefined || hasGpuData || hasGpuPowerData
@@ -510,9 +518,11 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 export default memo(function Telemetry({
 	section = "core",
 	systemId,
+	active = true,
 }: {
 	section?: TelemetrySection
 	systemId?: string | null
+	active?: boolean
 }) {
 	const systems = useStore($systems)
 	const systemsLoaded = useStore($systemsLoaded)
@@ -532,5 +542,5 @@ export default memo(function Telemetry({
 		)
 	}
 
-	return <TelemetryDeck key={`${targetSystem.id}-${section}`} id={targetSystem.id} section={section} />
+	return <TelemetryDeck key={`${targetSystem.id}-${section}`} id={targetSystem.id} section={section} active={active} />
 })

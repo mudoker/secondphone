@@ -171,18 +171,32 @@ function formatNetThroughput(system: SystemRecord, unitNet: Unit | undefined): s
 	return `${val} ${formatted.unit}${isBytes ? "" : ""}`
 }
 
-export default memo(function Home() {
+export default memo(function Home({ active = true }: { active?: boolean }) {
 	const { t } = useLingui()
-	const systems = useStore($systems)
+	const systemsStore = useStore($systems)
+	const [systems, setSystems] = useState<SystemRecord[]>(() => systemsStore)
+	const lastOffscreenRef = useRef(0)
 	const systemsLoaded = useStore($systemsLoaded)
 	const userSettings = useStore($userSettings)
 	const liveWindow = useStore($liveWindow)
 	const [selectedId, setSelectedId] = useState<string | null>(null)
 	const windowPoints = LIVE_WINDOWS.find((w) => w.id === liveWindow)?.seconds ?? 20
 
+	// Update immediately while active; throttle off-screen neighbor slide to 10s to save mobile CPU/battery
 	useEffect(() => {
-		document.title = `${t`Overview`} / Second Phone`
-	}, [t])
+		const now = performance.now()
+		if (!active && lastOffscreenRef.current > 0 && now - lastOffscreenRef.current < 10_000) {
+			return
+		}
+		lastOffscreenRef.current = now
+		setSystems(systemsStore)
+	}, [systemsStore, active])
+
+	useEffect(() => {
+		if (active) {
+			document.title = `${t`Overview`} / Second Phone`
+		}
+	}, [active, t])
 
 	const activeSystem = systems.find((s) => s.id === selectedId) ?? systems[0] ?? null
 	const historyRef = useRef<Record<string, { cpu: number[]; ram: number[]; gpu: number[]; disk: number[] }>>({})

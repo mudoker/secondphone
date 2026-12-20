@@ -225,8 +225,15 @@ const Layout = () => {
 	}, [])
 
 	const systemId = page?.route === "system" ? page.params.id : null
+	const onSettings = activeIndex === SLIDE_TARGETS.length - 1
 
-	// Mount only active slide + immediate circular neighbors to keep iOS Safari RAM minimal
+	// Pause 1s live metrics while viewing Settings so phone Wi-Fi radio & CPU idle cleanly
+	useEffect(() => {
+		systemsManager.setRealtimePaused("settings", onSettings)
+		return () => systemsManager.setRealtimePaused("settings", false)
+	}, [onSettings])
+
+	// Mount only active slide + immediate circular neighbors to keep browser RAM minimal
 	const slides: SwipeSlide[] = useMemo(() => {
 		const n = SLIDE_TARGETS.length
 		const prevIdx = (activeIndex - 1 + n) % n
@@ -239,7 +246,7 @@ const Layout = () => {
 					id: "desk",
 					content: (
 						<Suspense>
-							<Desk />
+							<Desk active={activeIndex === 0} />
 						</Suspense>
 					),
 				}
@@ -250,7 +257,7 @@ const Layout = () => {
 					content: (
 						<PageFrame layoutWidth={widthVal}>
 							<ActiveAlerts className="mb-3" />
-							{isNear(idx) ? <Home /> : null}
+							{isNear(idx) ? <Home active={activeIndex === 1} /> : null}
 						</PageFrame>
 					),
 				}
@@ -260,7 +267,7 @@ const Layout = () => {
 					id: `telemetry-${target.section}`,
 					content: (
 						<PageFrame layoutWidth={widthVal}>
-							{isNear(idx) ? <Telemetry section={target.section} systemId={systemId} /> : null}
+							{isNear(idx) ? <Telemetry section={target.section} systemId={systemId} active={idx === activeIndex} /> : null}
 						</PageFrame>
 					),
 				}

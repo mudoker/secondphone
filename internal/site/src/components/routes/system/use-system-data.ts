@@ -39,7 +39,9 @@ import { appendData, cache, getStats, makeContainerData, makePveData } from "./c
 
 export type SystemData = ReturnType<typeof useSystemData>
 
-export function useSystemData(id: string) {
+const OFFSCREEN_SYNC_MS = 10_000
+
+export function useSystemData(id: string, active = true) {
 	const direction = useStore($direction)
 	const isSwiping = useStore($isSwiping)
 	const systems = useStore($systems)
@@ -209,9 +211,12 @@ export function useSystemData(id: string) {
 		}
 	}, [system.id])
 
+	const lastOffscreenSyncRef = useRef(0)
+
 	// Read live 1s metrics directly from the single shared realtime buffer (zero duplicate SSE streams,
 	// never resets or gets stuck when swiping between Core, Memory, Net/Disk, Thermal, GPU, and Apps).
-	// Pauses state updates while swiping so Recharts SVGs never block the gesture/glide frame budget.
+	// Pauses state updates while swiping, and throttles off-screen neighbor slides to every 10s
+	// to cut wasted Recharts SVG work by ~90% while keeping instant swipe previews fresh.
 	useEffect(() => {
 		if (!system.id || chartTime !== "1m" || isSwiping) {
 			return
@@ -224,11 +229,16 @@ export function useSystemData(id: string) {
 		if (!buf || !buf.systemStats.length) {
 			return
 		}
+		const now = performance.now()
+		if (!active && lastOffscreenSyncRef.current > 0 && now - lastOffscreenSyncRef.current < OFFSCREEN_SYNC_MS) {
+			return
+		}
+		lastOffscreenSyncRef.current = now
 		setSystemStats(buf.systemStats)
 		setContainerData(buf.containerData)
 		setPveData(buf.pveData)
 		setChartLoading(false)
-	}, [chartTime, system.id, system.status, system?.info?.v, realtimeBuffers, foreground, isSwiping])
+	}, [chartTime, system.id, system.status, system?.info?.v, realtimeBuffers, foreground, isSwiping, active])
 
 	const agentVersion = useMemo(() => parseSemVer(system?.info?.v), [system?.info?.v])
 

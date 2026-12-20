@@ -515,11 +515,11 @@ export function SwipePager({ slides, activeIndex, onIndexChange, clockIndex = 0 
 				className={cn(
 					"fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-40",
 					"flex size-12 items-center justify-center rounded-full",
-					"border border-white/[0.18] bg-white/[0.08] text-[#f5f4f0] backdrop-blur-2xl",
+					"border border-white/[0.18] bg-white/[0.08] text-[#f5f4f0]",
 					"shadow-[0_12px_32px_-6px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.22)]",
 					"cursor-pointer select-none touch-manipulation transition-[transform,opacity,background-color] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
 					"active:scale-90 active:bg-white/[0.16]",
-					isClock ? "pointer-events-none scale-75 opacity-0" : "scale-100 opacity-100"
+					isClock ? "pointer-events-none scale-75 opacity-0" : "scale-100 opacity-100 backdrop-blur-md"
 				)}
 			>
 				<ClockIcon className="size-5 stroke-[1.75]" />

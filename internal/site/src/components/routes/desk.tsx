@@ -112,12 +112,12 @@ function formatTemp(celsius: number | undefined, unitTemp: Unit | undefined): st
 	return unitTemp === Unit.Fahrenheit ? `${Math.round((celsius * 9) / 5 + 32)}°F` : `${Math.round(celsius)}°C`
 }
 
-function useSmartClock(showSeconds: boolean): Date {
+function useSmartClock(showSeconds: boolean, running: boolean): Date {
 	const [now, setNow] = useState(() => new Date())
 	const foreground = useStore($appForeground)
 
 	useEffect(() => {
-		if (!foreground) return // fully stopped while the app is not on screen
+		if (!foreground || !running) return // fully stopped while backgrounded, off-screen, or in pure black sleep
 		let timerId: number | undefined
 		const schedule = () => {
 			const current = new Date()
@@ -131,7 +131,7 @@ function useSmartClock(showSeconds: boolean): Date {
 		return () => {
 			window.clearTimeout(timerId)
 		}
-	}, [showSeconds, foreground])
+	}, [showSeconds, foreground, running])
 
 	return now
 }
@@ -292,17 +292,17 @@ const PIXEL_OFFSETS: ReadonlyArray<readonly [number, number]> = [
 	[2, -2],
 ]
 
-function useOledPixelShift(): readonly [number, number] {
+function useOledPixelShift(running: boolean): readonly [number, number] {
 	const [idx, setIdx] = useState(0)
 	const foreground = useStore($appForeground)
 	useEffect(() => {
 		const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches
-		if (reduced || !foreground) return
+		if (reduced || !foreground || !running) return
 		const id = window.setInterval(() => {
 			setIdx((prev) => (prev + 1) % PIXEL_OFFSETS.length)
 		}, 180_000)
 		return () => window.clearInterval(id)
-	}, [foreground])
+	}, [foreground, running])
 	return PIXEL_OFFSETS[idx]
 }
 
@@ -345,7 +345,7 @@ const TelemetryStat = memo(({ label, value }: { label: string; value: number }) 
 	)
 })
 
-export default memo(function DeskView() {
+export default memo(function DeskView({ active = true }: { active?: boolean }) {
 	const systems = useStore($systems)
 	const alerts = useStore($alerts)
 	const { unitTemp } = useStore($userSettings, { keys: ["unitTemp"] })
@@ -375,10 +375,10 @@ export default memo(function DeskView() {
 	const tripleTapTimesRef = useRef<number[]>([])
 
 	const { awake, armNow, videoRef } = useKeepAwake(prefs.aodEnabled)
-	const { stage: idleStage, wakeNow } = useIdlePowerStage(notesOpen || !prefs.aodEnabled, 45_000, 300_000)
+	const { stage: idleStage, wakeNow } = useIdlePowerStage(!active || notesOpen || !prefs.aodEnabled, 45_000, 300_000)
 	const isDimmed = idleStage !== "awake"
 	const isBlackout = idleStage === "blackout"
-	const [shiftX, shiftY] = useOledPixelShift()
+	const [shiftX, shiftY] = useOledPixelShift(active && !isBlackout)
 
 	const showAodBanner = useCallback((msg: string) => {
 		setAodBanner(msg)
@@ -421,9 +421,9 @@ export default memo(function DeskView() {
 	)
 
 	useEffect(() => {
-		setRealtimeLowPower(isDimmed)
-		return () => setRealtimeLowPower(false)
-	}, [isDimmed])
+		setRealtimeLowPower(isDimmed, isBlackout)
+		return () => setRealtimeLowPower(false, false)
+	}, [isDimmed, isBlackout])
 
 	useEffect(() => {
 		const onOnline = () => setIsOffline(false)
@@ -438,7 +438,7 @@ export default memo(function DeskView() {
 
 	const night = prefs.nightMode
 	const effectiveShowSeconds = prefs.showSeconds && !night && !isDimmed
-	const now = useSmartClock(effectiveShowSeconds)
+	const now = useSmartClock(effectiveShowSeconds, active && !isBlackout)
 
 	const updatePref = useCallback(<K extends keyof DeskPrefs>(key: K, value: DeskPrefs[K]) => {
 		setPrefs((prev) => {
@@ -1167,7 +1167,7 @@ export default memo(function DeskView() {
 
 			{/* Subtle glassmorphism toast pill when triple-tap toggles AOD */}
 			{aodBanner && (
-				<div className="pointer-events-none fixed left-1/2 top-[max(1rem,env(safe-area-inset-top))] z-50 -translate-x-1/2 rounded-full border border-white/[0.16] bg-[#0b0b0f]/90 px-4 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#d8c39e] backdrop-blur-2xl shadow-[0_12px_32px_-8px_rgba(0,0,0,0.9)]">
+				<div className="pointer-events-none fixed left-1/2 top-[max(1rem,env(safe-area-inset-top))] z-50 -translate-x-1/2 rounded-full border border-white/[0.16] bg-[#0b0b0f]/92 px-4 py-1.5 text-[11px] font-medium uppercase tracking-[0.16em] text-[#d8c39e] backdrop-blur-md shadow-[0_12px_32px_-8px_rgba(0,0,0,0.9)]">
 					{aodBanner}
 				</div>
 			)}

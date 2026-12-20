@@ -23,15 +23,41 @@ let unsub: (() => void) | undefined | void
 const rtUnsubs = new Map<string, () => void>()
 const rtLastPush = new Map<string, number>()
 let visibilityBound = false
-let lowPowerMode = false
+const rtPauseReasons = new Set<string>()
+let deepSleepMode = false
 
 const MAX_RT_SYSTEMS = 4
 const RT_THROTTLE_MS = 1000
 
-/** Pause 1s rt_metrics stream in dimmed AOD so iPhone Wi-Fi radio enters sleep mode */
-export function setRealtimeLowPower(enabled: boolean) {
-	if (lowPowerMode === enabled) return
-	lowPowerMode = enabled
+/** Pause 1s rt_metrics stream for a specific reason (e.g. "desk-dimmed", "settings") without clobbering others */
+export function setRealtimePaused(reason: string, paused: boolean) {
+	const had = rtPauseReasons.has(reason)
+	if (had === paused) return
+	if (paused) rtPauseReasons.add(reason)
+	else rtPauseReasons.delete(reason)
+	syncRealtimeMetrics()
+}
+
+/** Pause 1s rt_metrics stream in dimmed AOD and optionally close all SSE sockets during OLED blackout */
+export function setRealtimeLowPower(enabled: boolean, blackout = false) {
+	const changedPause = rtPauseReasons.has("desk-dimmed") !== enabled
+	const changedSleep = deepSleepMode !== blackout
+	if (!changedPause && !changedSleep) return
+	if (enabled) rtPauseReasons.add("desk-dimmed")
+	else rtPauseReasons.delete("desk-dimmed")
+	deepSleepMode = blackout
+
+	if (blackout) {
+		// Full Wi-Fi radio sleep during pure #000000 OLED blackout: zero open SSE sockets
+		unsubscribe()
+		pb.realtime.unsubscribe().catch(() => {})
+		return
+	}
+	if (changedSleep && !blackout && $appForeground.get()) {
+		// Re-open systems + rt_metrics streams immediately on 1-tap wake
+		refresh().then(subscribe).catch(() => {})
+		return
+	}
 	syncRealtimeMetrics()
 }
 
@@ -45,7 +71,7 @@ function stopRealtimeMetrics() {
 }
 
 function syncRealtimeMetrics() {
-	if (lowPowerMode || !$appForeground.get()) {
+	if (deepSleepMode || rtPauseReasons.size > 0 || !$appForeground.get()) {
 		stopRealtimeMetrics()
 		return
 	}
