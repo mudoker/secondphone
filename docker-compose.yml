@@ -12,15 +12,18 @@ services:
       - path: .env
         required: false
     environment:
-      - GOMEMLIMIT=64MiB
+      - GOMEMLIMIT=48MiB
+      - GOGC=50
+      - GOMAXPROCS=2
+      - SHARE_ALL_SYSTEMS=true
     command: ["serve", "--http=${HUB_HOST:-0.0.0.0}:${HUB_PORT:-8090}", "--dir=/beszel_data"]
     volumes:
       - ./beszel_data:/beszel_data
       - /etc/localtime:/etc/localtime:ro
-    mem_limit: 96m
+    mem_limit: 64m
     healthcheck:
       test: ["CMD", "/beszel", "health", "--url", "http://127.0.0.1:${HUB_PORT:-8090}"]
-      interval: 15s
+      interval: 60s
       timeout: 5s
       retries: 5
       start_period: 5s
@@ -41,7 +44,10 @@ services:
       - path: .env
         required: false
     environment:
-      - GOMEMLIMIT=48MiB
+      - GOMEMLIMIT=32MiB
+      - GOGC=50
+      - GOMAXPROCS=2
+      - DISK_USAGE_CACHE=5m
       - HUB_PORT=${HUB_PORT:-8090}
       - LISTEN=${AGENT_HOST:-127.0.0.1}:${AGENT_PORT:-45876}
     volumes:
@@ -56,10 +62,10 @@ services:
       - /dev/nvidia-modeset:/dev/nvidia-modeset
       - /dev/nvidia-uvm:/dev/nvidia-uvm
       - /dev/nvidia-uvm-tools:/dev/nvidia-uvm-tools
-    mem_limit: 96m
+    mem_limit: 64m
     healthcheck:
       test: ["CMD", "/beszel-agent", "health"]
-      interval: 30s
+      interval: 120s
       timeout: 5s
       retries: 3
       start_period: 10s

@@ -34,7 +34,7 @@ FROM scratch AS hub
 COPY --from=go-builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=go-builder /out/beszel /beszel
 
-ENV GOMEMLIMIT=64MiB
+ENV GOMEMLIMIT=48MiB GOGC=50 GOMAXPROCS=2
 VOLUME ["/beszel_data"]
 EXPOSE 8090
 
@@ -51,7 +51,7 @@ COPY --from=go-builder /app/agent/test-data/amdgpu.ids /usr/share/libdrm/amdgpu.
 COPY docker/agent-entrypoint.sh /usr/local/bin/agent-entrypoint.sh
 RUN chmod +x /usr/local/bin/agent-entrypoint.sh
 
-ENV GOMEMLIMIT=48MiB
+ENV GOMEMLIMIT=32MiB GOGC=50 GOMAXPROCS=2
 VOLUME ["/var/lib/beszel-agent"]
 WORKDIR /var/lib/beszel-agent
 
