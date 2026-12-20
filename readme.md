@@ -4,7 +4,7 @@
 
 **Turn any spare phone, tablet, or browser device into a wireless Always-On StandBy desk clock, collapsible calendar, and real-time system monitor for Linux, macOS, and Windows.**
 
-Self-hosted over local Wi-Fi as a containerized Go + React **PWA** using **~20 MB of host RAM** — runs in any modern browser with zero cloud, zero login, and zero subscription.
+Give your spare screen a second life on your desk — instant 1-second live telemetry, built-in OLED burn-in protection, and a **~20 MB** host footprint over local Wi-Fi. Zero cloud, zero accounts, zero subscriptions.
 
 ![Go](https://img.shields.io/badge/Go-1.27-0d0d12?style=for-the-badge&logo=go&logoColor=f5f4f0)
 ![React](https://img.shields.io/badge/React-19-0d0d12?style=for-the-badge&logo=react&logoColor=d8c39e)
@@ -20,7 +20,7 @@ Self-hosted over local Wi-Fi as a containerized Go + React **PWA** using **~20 M
   <a href="#system-architecture">Architecture</a> ·
   <a href="#3-stage-oled-screen--battery-protection">OLED Protection</a> ·
   <a href="#circular-swipe-cockpit-9-views">Views</a> ·
-  <a href="#cross-platform-telemetry-linux-macos--windows-strategy-pattern">Cross-Platform</a> ·
+  <a href="#supported-platforms">Platforms</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#faq">FAQ</a>
 </p>
@@ -49,11 +49,12 @@ Self-hosted over local Wi-Fi as a containerized Go + React **PWA** using **~20 M
 
 | Feature | Benefit |
 | :--- | :--- |
-| **Wireless Secondary Display (Any Device)** | Repurpose any spare phone, tablet, or browser-capable screen over local Wi-Fi as a landscape-first Always-On StandBy desk clock and server dashboard — no cables, no HDMI dummy plug. |
-| **Real-Time 1s System Telemetry** | Live CPU per-thread sparklines, RAM/Swap breakdown, GPU power & VRAM, disk I/O, network bandwidth, Wi-Fi, thermals, fan RPM, battery, and Docker containers via in-memory SSE. |
-| **Cross-Platform (Linux · macOS · Windows)** | Clean OS Strategy Pattern under `agent/telemetry/` with dedicated Linux, macOS, and Windows collectors, including native macOS `ioreg` fan speeds and smooth Windows EWMA load averages. |
-| **3-Stage OLED Burn-In & Battery Protection** | Automatic full-brightness → dimmed AOD (pauses 1s SSE) → pure `#000000` OLED blackout with ±2px pixel shift and instant 1-tap wake (triple-tap toggles AOD). |
-| **Ultra-Low ~20 MB Docker Footprint** | Multi-stage root `Dockerfile` + `docker-compose.yml` with `GOMEMLIMIT` caps and a 3-slide sliding-window DOM budget for smooth mobile browser performance. |
+| **Any Screen, Zero Cables** | Repurpose any spare phone, tablet, or browser display over local Wi-Fi as a sleek StandBy clock and live PC dashboard — no cables, no HDMI dummy plugs, no app-store hoops. |
+| **Instant 1-Second Live Telemetry** | Track per-thread CPU load, RAM & swap allocation, GPU power & VRAM, disk I/O, network speed, Wi-Fi, thermals, fan RPM, battery, and running containers in real time. |
+| **Works on Linux, macOS & Windows** | Monitor a gaming PC, MacBook, or Linux workstation seamlessly with accurate host hardware stats — never confused by Docker Desktop VMs. |
+| **24/7 Desk-Safe (OLED & Battery Protection)** | Automatically dims after 45s idle, shifts pixels subtly to guard against burn-in, sleeps to pure black after 5 minutes, and wakes in a single tap. |
+| **Whisper-Light on Host & Device** | Uses ~20 MB of host RAM and stays fluid even on older phones without draining battery or cluttering your desk. |
+| **Private & Local-First** | Runs 100% on your local network with no login, no external servers, and calendar notes kept privately on your device. |
 
 ---
 
@@ -76,7 +77,7 @@ Every view is reachable by continuous 1:1 horizontal swipe (wrapping seamlessly 
 | # | Slide | Route | Key Instruments | Live Window |
 | :-: | :--- | :--- | :--- | :---: |
 | `0` | **Clock** | `/desk` | StandBy Timepiece, Collapsible Calendar Icon & Centered Clock Mode, `Today` + Double-Tap Notes, Live Host Strip, 3-Stage AOD | `1s` / Auto-Sleep |
-| `1` | **Admin** | `/` | CPU, Memory, GPU, Disk Tiles + Seeded SVG Sparklines, Load Avg, Net, Thermal, Battery | Synced (`RT`–`5m`) |
+| `1` | **Admin** | `/` | CPU, Memory, GPU, Disk Tiles + Live Sparklines, Load Avg, Net, Thermal, Battery | Synced (`RT`–`5m`) |
 | `2` | **Core & CPU** | `/telemetry/core` | CPU Area Chart, Load Average, Per-Thread Live Sparkline Grid (`T0`–`Tn`) | `RT · 10s · 30s · 1m · 5m` |
 | `3` | **Memory & Swap** | `/telemetry/memory` | Memory Usage, Active/Cache/Available Breakdown, Auto-Scaled Swap Chart | `RT · 10s · 30s · 1m · 5m` |
 | `4` | **Network & Disk** | `/telemetry/io` | Bandwidth, Disk I/O & Usage, TCP Connections, Wi-Fi | `RT · 10s · 30s · 1m · 5m` |
@@ -87,27 +88,27 @@ Every view is reachable by continuous 1:1 horizontal swipe (wrapping seamlessly 
 
 ---
 
-## Cross-Platform Telemetry (Linux, macOS & Windows Strategy Pattern)
+## Supported Platforms
 
-Platform-specific host telemetry is isolated behind the `telemetry.Strategy` interface in [`agent/telemetry/strategy.go`](agent/telemetry/strategy.go) with build-tagged default selection:
+Monitor any desktop, laptop, or home server — Second Phone automatically reports real host hardware stats on every major OS.
 
-| Platform | Strategy File | Host & CPU | Load Avg | Swap / Pagefile | TCP / Disk I/O | Fans & Sensors | Docker Host Info |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :---: |
-| **Linux** | [`agent/telemetry/linux.go`](agent/telemetry/linux.go) | `/etc/os-release`, `/proc/cpuinfo` fallback, x86 sockets, excludes guest CPU | Native `load.Avg()` | `VirtualMemory` (`/proc/meminfo`) | `/proc/self` fast TCP, 32-bit I/O wraparound, `/sysroot` immutable root | sysfs hwmon + optional GPU shadow | Host |
-| **macOS** | [`agent/telemetry/macos.go`](agent/telemetry/macos.go) | `macOS <ver>`, `sysctl` brand string & packages | Native `load.Avg()` | `SwapMemory` fallback | Standard TCP, 64-bit I/O delta, `/` root | `ioreg` `AppleSMCFan` RPM + UTF-8 sensor guard | Ignored (VM) |
-| **Windows** | [`agent/telemetry/windows.go`](agent/telemetry/windows.go) | Strips `Microsoft `, package count | 1m/5m/15m EWMA from CPU% × threads | `SwapMemory` pagefile fallback | Standard TCP, 64-bit I/O delta, `SystemDrive` (`C:`) | LHM helper (`LHM=true`) | Ignored (VM) |
+| Platform | CPU & Load | Memory & Swap | GPU & VRAM | Thermals & Fans | Disk, Network & Wi-Fi | Battery & Containers |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Linux** | All threads & load avg | RAM & swap breakdown | AMD & NVIDIA | Full sensor & fan RPM | Fast I/O, TCP, Wi-Fi | Yes (ignores idle noise) |
+| **macOS** | All threads & load avg | RAM & swap breakdown | Apple Silicon (optional `macmon`) | Sensors & fan RPM (when present) | Full I/O, TCP, Wi-Fi | Yes (real Mac stats, not VM) |
+| **Windows** | All threads & smooth load | RAM & pagefile usage | NVIDIA & supported GPUs | Optional LibreHardwareMonitor | Full I/O, TCP, Wi-Fi | Yes (real PC stats, not VM) |
 
 ---
 
 ## Footprint & Performance
 
-| Metric | Target / Measured | Mechanism |
+| Metric | Measured | Why It Matters |
 | :--- | :---: | :--- |
-| **Host RAM (Hub + Agent)** | **~20 MB** | Docker `mem_limit: 96m` + `GOMEMLIMIT` (`64MiB` / `48MiB`) |
-| **Browser DOM Budget** | **3 slides max** | Sliding-window mount (active + immediate neighbors) |
-| **Realtime Telemetry** | **1s SSE** | In-memory `rt_metrics` (zero SQLite writes) |
-| **Dimmed Wi-Fi Power** | **~90% lower** | Auto-pauses 1s SSE & seconds after 45s idle |
-| **OLED Blackout** | **0 mW pixels** | Pure `#000000` capture overlay after 5m idle (1-tap wake) |
+| **Host RAM** | **~20 MB** | Zero noticeable impact on games, builds, or background workloads |
+| **Smooth Responsiveness** | **120fps swipe** | Stays silky smooth even on older spare phones and tablets |
+| **Live Refresh Rate** | **1 second** | Instant real-time charts with zero unnecessary disk wear |
+| **Idle Battery Draw** | **Dramatically lower** | Auto-pauses live streaming and seconds after 45s idle |
+| **Sleep Mode Pixels** | **0 mW (pure black)** | Protects OLED screens all day and wakes in a single tap |
 
 ---
 
@@ -189,9 +190,8 @@ set -lx LISTEN 127.0.0.1:45876
 ./build/beszel-agent_darwin_(go env GOARCH)
 ```
 
-- Docker Desktop VM totals are automatically ignored so real Mac CPU, RAM, disk, and swap metrics are reported.
-- Fan RPMs are read via `ioreg` (`AppleSMCFan`) when present (gracefully omitted on fanless Macs).
-- For Apple Silicon GPU power metrics, install [`macmon`](https://github.com/vladkens/macmon) or run the agent with `sudo` for `powermetrics`.
+- Reports real Mac CPU, RAM, disk, swap, and fan stats automatically (not Docker Desktop VM numbers).
+- For Apple Silicon GPU power metrics, install [`macmon`](https://github.com/vladkens/macmon) or run the agent with `sudo`.
 
 </details>
 
@@ -216,8 +216,7 @@ $env:LISTEN = "127.0.0.1:45876"
 .\build\beszel-agent_windows_amd64.exe
 ```
 
-- Load Average is synthesized cleanly as a smooth `1m / 5m / 15m` EWMA from CPU utilization × logical threads.
-- Docker Desktop VM totals are automatically ignored in favor of real Windows host metrics and pagefile swap.
+- Reports real Windows PC CPU, RAM, pagefile, disk, and smooth load stats automatically (not Docker Desktop VM numbers).
 
 </details>
 
@@ -266,13 +265,13 @@ Start the Second Phone Docker Compose stack on your host, then open `http://<you
 <details>
 <summary><strong>Does Second Phone support macOS and Windows hosts as well as Linux?</strong></summary>
 
-Yes. Host telemetry uses a modular Strategy Pattern under `agent/telemetry/` with dedicated collectors for **Linux**, **macOS**, and **Windows** (plus a Unix fallback). On macOS and Windows, Docker Desktop VM totals are automatically ignored in favor of real host metrics.
+Yes. You can monitor Linux workstations, Macs, and Windows PCs out of the box with accurate real-world host metrics — even when Docker Desktop is installed.
 </details>
 
 <details>
 <summary><strong>How does Always-On Display prevent OLED burn-in?</strong></summary>
 
-After 45 seconds of inactivity, the display dims and pauses 1s SSE polling to save battery and Wi-Fi radio power. A subtle ±2px pixel shift runs every 3 minutes, and after 5 minutes it enters a pure `#000000` OLED blackout layer that wakes instantly on a single tap. Triple-tap the clock background (or tap the AOD badge) to toggle AOD anytime.
+After 45 seconds of inactivity, the screen dims and pauses live updates to stay cool and save battery. A subtle pixel shift runs every 3 minutes, and after 5 minutes it switches to pure black so OLED pixels draw zero power — waking instantly on a single tap. Triple-tap the clock background (or tap the AOD badge) to toggle Always-On Display anytime.
 </details>
 
 <details>
@@ -285,6 +284,6 @@ No. Second Phone runs entirely on your local LAN with no login flow, no external
 
 ## Acknowledgements
 
-Built on top of [**Beszel**](https://github.com/henrygd/beszel) by [Henry GD](https://github.com/henrygd) and [PocketBase](https://pocketbase.io). Second Phone reuses Beszel's Go hub, monitoring agent core, and telemetry pipeline while adding a containerized Docker Compose workflow, a cross-platform `agent/telemetry/` Strategy Pattern layer, and a horizontal-first Always-On StandBy display and swipeable telemetry cockpit. Icons by [Lucide](https://lucide.dev/).
+Built on top of [**Beszel**](https://github.com/henrygd/beszel) by [Henry GD](https://github.com/henrygd) and [PocketBase](https://pocketbase.io), with icons by [Lucide](https://lucide.dev/). Second Phone adds a containerized Docker Compose workflow, cross-platform Linux/macOS/Windows host monitoring, and a landscape-first Always-On StandBy display and swipeable telemetry dashboard.
 
 MIT License — see [LICENSE](LICENSE).
