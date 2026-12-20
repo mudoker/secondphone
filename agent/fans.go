@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"maps"
@@ -40,6 +41,17 @@ func (a *Agent) updateFans(systemStats *system.Stats) {
 		return
 	}
 	if hwmonRoot == "" {
+		timeout := defaultSensorsTimeout
+		if a.sensorConfig != nil && a.sensorConfig.timeout > 0 {
+			timeout = a.sensorConfig.timeout
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		if fans, err := a.telemetryCollector().CollectFans(ctx); err == nil && len(fans) > 0 {
+			if filtered := a.sensorConfig.filterFanKeys(fans); len(filtered) > 0 {
+				systemStats.Fans = filtered
+			}
+		}
 		return
 	}
 	fans, err := a.readFansWithTimeout(getFanSensors)

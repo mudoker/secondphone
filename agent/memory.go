@@ -3,6 +3,7 @@ package agent
 import (
 	"runtime"
 
+	"github.com/henrygd/beszel/agent/telemetry"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/agent/zfs"
 	"github.com/henrygd/beszel/internal/entities/system"
@@ -19,15 +20,9 @@ var memoryVirtualMemory = mem.VirtualMemory
 var memorySwapMemory = mem.SwapMemory
 var memoryGOOS = runtime.GOOS
 
-// hostSwap returns total and free swap bytes. gopsutil's VirtualMemory only
-// fills swap fields on Linux, so on every other OS they come from SwapMemory.
+// hostSwap returns total and free swap bytes via the OS telemetry strategy.
 func hostSwap(v *mem.VirtualMemoryStat) (total, free uint64) {
-	if v.SwapTotal == 0 && memoryGOOS != "linux" {
-		if s, err := memorySwapMemory(); err == nil {
-			return s.Total, s.Free
-		}
-	}
-	return v.SwapTotal, v.SwapFree
+	return telemetry.NewStrategyForOS(memoryGOOS).CollectSwap(v, memorySwapMemory)
 }
 
 func (a *Agent) updateMemoryStats(stats *system.Stats) {

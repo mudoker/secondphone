@@ -8,12 +8,10 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/system"
@@ -92,7 +90,7 @@ func (a *Agent) newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal,
 			common.EnvKey, common.EnvMap{common.HostSysEnvKey: sysSensors},
 		)
 	}
-	if skipGPU && runtime.GOOS == "linux" {
+	if skipGPU && a.telemetryCollector().SupportsNonGPUSysfsShadow() {
 		// gopsutil reads every temp*_input before results can be filtered, so
 		// point it at a shadow tree built from the effective sysfs root instead.
 		if shadow, err := buildNonGpuSysShadow(effectiveSysRoot(config.context)); err == nil {
@@ -177,14 +175,14 @@ func (a *Agent) updateTemperatures(systemStats *system.Stats) {
 	// dropped below, so a sensor's key never depends on which sensors were filtered
 	claimed := make(map[string]struct{}, len(temps))
 	for i, sensor := range temps {
-		// check for malformed strings on darwin (gopsutil/issues/1832)
-		if runtime.GOOS == "darwin" && !utf8.ValidString(sensor.SensorKey) {
+		// sanitize sensor key using OS strategy (e.g. drops malformed non-UTF-8 keys on macOS)
+		sensorName, ok := a.telemetryCollector().SanitizeSensorKey(sensor.SensorKey)
+		if !ok {
 			continue
 		}
 
 		// claim a name before any filtering, so excluding a sensor does not
 		// rename the sensors after it
-		sensorName := sensor.SensorKey
 		if _, ok := claimed[sensorName]; ok {
 			// if key already claimed, append int to key
 			sensorName = sensorName + "_" + strconv.Itoa(i)

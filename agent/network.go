@@ -1,22 +1,18 @@
 package agent
 
 import (
-	"cmp"
-	"context"
 	"fmt"
 	"log/slog"
 	"net"
 	"net/netip"
-	"os"
 	"path"
-	"runtime"
 	"strings"
 	"time"
 
 	"github.com/henrygd/beszel/agent/deltatracker"
+	"github.com/henrygd/beszel/agent/telemetry"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/entities/system"
-	psutilCommon "github.com/shirou/gopsutil/v4/common"
 	psutilNet "github.com/shirou/gopsutil/v4/net"
 )
 
@@ -290,15 +286,9 @@ func (a *Agent) updateTcpConnections(cacheTimeMs uint16, systemStats *system.Sta
 	systemStats.TcpInterfaces = a.tcpInterfaces
 }
 
-// listTcpConnections returns all TCP sockets. On Linux, /proc/self has the same
-// net/tcp tables but no PID dirs, so gopsutil skips scanning every process.
+// listTcpConnections delegates TCP socket enumeration to the OS telemetry strategy.
 func listTcpConnections() ([]psutilNet.ConnectionStat, error) {
-	if runtime.GOOS != "linux" {
-		return psutilNet.Connections("tcp")
-	}
-	procSelf := path.Join(cmp.Or(os.Getenv("HOST_PROC"), "/proc"), "self")
-	ctx := context.WithValue(context.Background(), psutilCommon.EnvKey, psutilCommon.EnvMap{psutilCommon.HostProcEnvKey: procSelf})
-	return psutilNet.ConnectionsWithoutUidsWithContext(ctx, "tcp")
+	return telemetry.DefaultStrategy().ListTCPConnections()
 }
 
 // countTcpConnections returns [established, time_wait, total, close_wait, syn_recv, syn_sent] socket counts.

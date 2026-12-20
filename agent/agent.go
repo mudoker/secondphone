@@ -16,6 +16,7 @@ import (
 	"github.com/gliderlabs/ssh"
 	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/agent/deltatracker"
+	"github.com/henrygd/beszel/agent/telemetry"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
 	"github.com/henrygd/beszel/internal/entities/system"
@@ -63,15 +64,26 @@ type Agent struct {
 	monitorManager            *MonitorManager                                       // Manages network monitors
 	storagePoolManager        *StoragePoolManager                                   // Manages storage pool and dataset data
 	packageUpdates            *packageUpdatesManager                                // Checks for pending package updates
+	telemetry                 *telemetry.Collector                                  // OS-specific telemetry strategy context
 	lastHubRequest            atomic.Int64                                          // Wall clock Unix nanoseconds of the last hub stats request
+}
+
+// telemetryCollector returns the agent's OS telemetry Collector, lazily
+// initializing a default one for zero-value Agent structs in tests.
+func (a *Agent) telemetryCollector() *telemetry.Collector {
+	if a.telemetry == nil {
+		a.telemetry = telemetry.NewCollector(telemetry.DefaultStrategy())
+	}
+	return a.telemetry
 }
 
 // NewAgent creates a new agent with the given data directory for persisting data.
 // If the data directory is not set, it will attempt to find the optimal directory.
 func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent = &Agent{
-		fsStats: make(map[string]*system.FsStats),
-		cache:   NewSystemDataCache(),
+		fsStats:   make(map[string]*system.FsStats),
+		cache:     NewSystemDataCache(),
+		telemetry: telemetry.NewCollector(telemetry.DefaultStrategy()),
 	}
 
 	// Initialize disk I/O previous counters storage
