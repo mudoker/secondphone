@@ -1,12 +1,14 @@
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
 import {
+	CalendarIcon,
 	CheckIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	ExpandIcon,
 	MoonIcon,
 	NotebookPenIcon,
+	PanelRightCloseIcon,
 	PlusIcon,
 	SunIcon,
 	Trash2Icon,
@@ -39,6 +41,7 @@ interface DeskPrefs {
 	nightMode: boolean
 	mondayFirst: boolean
 	aodEnabled: boolean
+	calendarCollapsed: boolean
 }
 
 const PREFS_KEY = "second-phone-desk-prefs-v3"
@@ -50,6 +53,7 @@ const DEFAULT_PREFS: DeskPrefs = {
 	nightMode: false,
 	mondayFirst: true,
 	aodEnabled: true,
+	calendarCollapsed: false,
 }
 
 function loadPrefs(): DeskPrefs {
@@ -752,6 +756,21 @@ export default memo(function DeskView() {
 						</button>
 						<button
 							type="button"
+							onClick={() => updatePref("calendarCollapsed", !prefs.calendarCollapsed)}
+							aria-label={prefs.calendarCollapsed ? "Show calendar" : "Hide calendar"}
+							aria-expanded={!prefs.calendarCollapsed}
+							title={prefs.calendarCollapsed ? "Show calendar" : "Collapse calendar"}
+							className={cn(
+								"desk-btn inline-flex items-center justify-center transition-colors touch-manipulation",
+								prefs.calendarCollapsed
+									? "rounded-full border border-[#d8c39e]/35 bg-[#d8c39e]/10 px-2 py-1 text-[#d8c39e]"
+									: "opacity-45 hover:opacity-90"
+							)}
+						>
+							<CalendarIcon className="h-3.5 w-3.5 stroke-[1.6]" />
+						</button>
+						<button
+							type="button"
 							onClick={() => updatePref("nightMode", !night)}
 							aria-label={night ? "Day mode" : "Night mode"}
 							className="desk-btn opacity-45"
@@ -765,10 +784,20 @@ export default memo(function DeskView() {
 					</nav>
 				</header>
 
-				{/* Balanced Editorial Split: Centered Timepiece on Left, Airy Calendar on Right */}
-				<main className="grid min-h-0 flex-1 grid-cols-1 items-center gap-6 py-2 landscape:grid-cols-[1.28fr_1fr] md:grid-cols-[1.28fr_1fr]">
-					{/* Left — Centered Architectural Timepiece + Minimal Hairline Telemetry */}
-					<section className="flex h-full min-h-0 flex-col justify-between">
+				{/* Balanced Editorial Split (or Centered Clock-Only StandBy when calendar is collapsed) */}
+				<main
+					className={cn(
+						"grid min-h-0 flex-1 grid-cols-1 items-center py-2",
+						!prefs.calendarCollapsed && "gap-6 landscape:grid-cols-[1.28fr_1fr] md:grid-cols-[1.28fr_1fr]"
+					)}
+				>
+					{/* Left (or Centered) — Architectural Timepiece + Minimal Hairline Telemetry */}
+					<section
+						className={cn(
+							"flex h-full min-h-0 flex-col justify-between",
+							prefs.calendarCollapsed && "mx-auto w-full max-w-2xl"
+						)}
+					>
 						<div className="desk-stagger-2 flex min-h-0 flex-1 flex-col items-center justify-center text-center select-none">
 							<p
 								className="text-[10px] font-medium uppercase tracking-[0.28em] sm:text-xs"
@@ -780,7 +809,12 @@ export default memo(function DeskView() {
 							<div className="mt-2 flex items-baseline justify-center gap-2.5">
 								<time
 									dateTime={now.toISOString()}
-									className="desk-clock font-extralight text-[clamp(4.5rem,17vw,9rem)] landscape:text-[clamp(4.5rem,36dvh,9.5rem)]"
+									className={cn(
+										"desk-clock font-extralight",
+										prefs.calendarCollapsed
+											? "text-[clamp(5rem,20vw,10rem)] landscape:text-[clamp(5.25rem,44dvh,11rem)]"
+											: "text-[clamp(4.5rem,17vw,9rem)] landscape:text-[clamp(4.5rem,36dvh,9.5rem)]"
+									)}
 								>
 									<RollingText value={timeDisplay.main} />
 								</time>
@@ -826,7 +860,13 @@ export default memo(function DeskView() {
 						</div>
 
 						{/* Minimal Hairline Telemetry Strip — zero nested boxes, monochrome precision */}
-						<div className="desk-stagger-3 shrink-0 border-t pt-3" style={{ borderColor: "var(--desk-hairline)" }}>
+						<div
+							className={cn(
+								"desk-stagger-3 shrink-0 border-t pt-3",
+								prefs.calendarCollapsed && "mx-auto w-full max-w-xl"
+							)}
+							style={{ borderColor: "var(--desk-hairline)" }}
+						>
 							{activeSystem ? (
 								<button
 									type="button"
@@ -881,7 +921,8 @@ export default memo(function DeskView() {
 						</div>
 					</section>
 
-					{/* Right 38% — Borderless Editorial Calendar separated by a single 1px hairline */}
+					{/* Right 38% — Borderless Editorial Calendar separated by a single 1px hairline (collapsible into header icon) */}
+					{!prefs.calendarCollapsed && (
 					<section
 						data-swipe-ignore="true"
 						onPointerDown={onCalendarPointerDown}
@@ -930,6 +971,15 @@ export default memo(function DeskView() {
 										className="desk-btn p-1 touch-manipulation"
 									>
 										<ChevronRightIcon className="h-3.5 w-3.5" />
+									</button>
+									<button
+										type="button"
+										onClick={() => updatePref("calendarCollapsed", true)}
+										aria-label="Collapse calendar"
+										title="Collapse calendar"
+										className="desk-btn p-1 touch-manipulation"
+									>
+										<PanelRightCloseIcon className="h-3.5 w-3.5" />
 									</button>
 								</div>
 							</div>
@@ -1007,6 +1057,7 @@ export default memo(function DeskView() {
 							})}
 						</div>
 					</section>
+					)}
 				</main>
 			</div>
 
