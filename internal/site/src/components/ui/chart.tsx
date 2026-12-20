@@ -458,7 +458,33 @@ interface XAxisData {
 	domain: [number, number]
 }
 
-const xAxisCache = new Map<ChartTimes, XAxisData>()
+const xAxisCache = new Map<string, XAxisData>()
+
+function createRollingXAxisData(windowSeconds: number, lastCreated: number): XAxisData {
+	const endMs = lastCreated
+	const startMs = endMs - windowSeconds * 1000
+	const tickCount = windowSeconds >= 300 ? 5 : 4
+	const ticks = timeTicks(new Date(startMs), new Date(endMs), tickCount).map((date) => date.getTime())
+	const domain: [number, number] = [startMs, endMs]
+
+	return {
+		domain,
+		el: (
+			<RechartsPrimitive.XAxis
+				dataKey="created"
+				domain={domain}
+				ticks={ticks}
+				allowDataOverflow
+				type="number"
+				scale="time"
+				minTickGap={12}
+				tickMargin={8}
+				axisLine={false}
+				tickFormatter={chartTimeData["1m"].format}
+			/>
+		),
+	}
+}
 
 function createXAxisData(chartTime: ChartTimes): XAxisData {
 	// console.log("Creating XAxis for", chartTime, new Date())
@@ -487,9 +513,19 @@ function createXAxisData(chartTime: ChartTimes): XAxisData {
 	}
 }
 
-function xAxis(chartTime: ChartTimes, lastCreated?: number) {
+function xAxis(chartTime: ChartTimes, lastCreated?: number, windowSeconds?: number) {
 	if (!lastCreated) {
 		return null
+	}
+	if (windowSeconds && windowSeconds > 0) {
+		const cacheKey = `${chartTime}:${windowSeconds}`
+		const cachedAxis = xAxisCache.get(cacheKey)
+		if (cachedAxis && cachedAxis.domain[1] === lastCreated) {
+			return cachedAxis.el
+		}
+		const axisData = createRollingXAxisData(windowSeconds, lastCreated)
+		xAxisCache.set(cacheKey, axisData)
+		return axisData.el
 	}
 	const cachedAxis = xAxisCache.get(chartTime)
 

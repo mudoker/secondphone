@@ -28,6 +28,22 @@ import { useSystemData } from "./system/use-system-data"
 
 export type TelemetrySection = "core" | "memory" | "io" | "thermal" | "gpu" | "apps"
 
+function toTimestampMs(created: string | number | null | undefined): number {
+	if (typeof created === "number") return created
+	if (typeof created === "string") return Number(new Date(created))
+	return 0
+}
+
+/** Slice a live sample array by timestamp while keeping 1 lead-in sample so charts enter flush on the left edge */
+function sliceRollingWindow<T extends { created?: string | number | null }>(data: T[], windowSeconds: number): T[] {
+	if (data.length <= 1) return data
+	const lastMs = toTimestampMs(data[data.length - 1].created)
+	if (!lastMs) return data
+	const cutoff = lastMs - windowSeconds * 1000
+	const first = data.findIndex((item) => toTimestampMs(item.created) >= cutoff)
+	return first <= 1 ? data : data.slice(first - 1)
+}
+
 const SECTION_META: Record<TelemetrySection, { title: string; icon: React.ElementType }> = {
 	core: { title: "Core & CPU", icon: CpuIcon },
 	memory: { title: "Memory & Swap", icon: MemoryStickIcon },
@@ -74,11 +90,10 @@ const CpuThreadsGrid = memo(function CpuThreadsGrid({ systemStats }: { systemSta
 	const threads = useMemo(() => {
 		const latestCpus = systemStats.at(-1)?.stats?.cpus
 		if (!latestCpus?.length) return []
-		const recent = systemStats.slice(-20)
 		return latestCpus.map((val, idx) => ({
 			idx,
 			val,
-			samples: recent.map((r) => r.stats?.cpus?.[idx] ?? 0),
+			samples: systemStats.map((r) => r.stats?.cpus?.[idx] ?? 0),
 		}))
 	}, [systemStats])
 
@@ -268,24 +283,25 @@ const TelemetryDeck = memo(function TelemetryDeck({ id, section }: { id: string;
 
 	const windowSeconds = LIVE_WINDOWS.find((w) => w.id === liveWindow)?.seconds ?? 20
 
-	// Slice live 1s buffers to the selected window (instant 0ms switch)
-	const windowedSystemStats = useMemo(() => {
-		if (systemStats.length <= windowSeconds) return systemStats
-		return systemStats.slice(-windowSeconds)
-	}, [systemStats, windowSeconds])
+	// Slice live 1s buffers by timestamp (keeping 1 lead-in sample so curves fill edge-to-edge)
+	const windowedSystemStats = useMemo(
+		() => sliceRollingWindow(systemStats, windowSeconds),
+		[systemStats, windowSeconds]
+	)
 
-	const windowedContainerData = useMemo(() => {
-		if (containerData.length <= windowSeconds) return containerData
-		return containerData.slice(-windowSeconds)
-	}, [containerData, windowSeconds])
+	const windowedContainerData = useMemo(
+		() => sliceRollingWindow(containerData, windowSeconds),
+		[containerData, windowSeconds]
+	)
 
 	const windowedChartData = useMemo(
 		() => ({
 			...chartData,
 			systemStats: windowedSystemStats,
 			containerData: windowedContainerData,
+			windowSeconds,
 		}),
-		[chartData, windowedSystemStats, windowedContainerData]
+		[chartData, windowedSystemStats, windowedContainerData, windowSeconds]
 	)
 
 	const windowedSystemData = useMemo(

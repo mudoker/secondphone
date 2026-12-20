@@ -2,7 +2,7 @@ import { atom } from "nanostores"
 import { makeContainerPoint, makePvePoint } from "@/components/routes/system/chart-data"
 import type { ChartData, ContainerStatsRecord, PveGuestStats, SystemStats, SystemStatsRecord } from "@/types"
 
-const MAX_RT_POINTS = 300 // 5 minutes of live 1s data in memory
+const MAX_RT_POINTS = 305 // 5 minutes of live 1s data + lead-in samples so 5m window fills edge-to-edge
 
 export interface RealtimeSystemBuffer {
 	systemStats: SystemStatsRecord[]

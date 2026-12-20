@@ -526,6 +526,7 @@ export interface ChartOptions {
 	agentVersion: SemVer
 	orientation: "right" | "left"
 	chartTime: ChartTimes
+	windowSeconds?: number
 }
 
 export interface ChartData extends ChartOptions {
