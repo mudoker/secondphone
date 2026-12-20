@@ -25,9 +25,65 @@ const rtLastPush = new Map<string, number>()
 let visibilityBound = false
 const rtPauseReasons = new Set<string>()
 let deepSleepMode = false
+let lastRtMessageAt = 0
+let watchdogTimer: number | undefined
+let streamGen = 0
+let reconnecting = false
 
 const MAX_RT_SYSTEMS = 4
 const RT_THROTTLE_MS = 1000
+const WATCHDOG_INTERVAL_MS = 8000
+const STALE_THRESHOLD_MS = 8000
+
+function stopWatchdog() {
+	if (watchdogTimer !== undefined) {
+		window.clearInterval(watchdogTimer)
+		watchdogTimer = undefined
+	}
+}
+
+function startWatchdog() {
+	if (typeof window === "undefined" || watchdogTimer !== undefined) return
+	if (deepSleepMode || rtPauseReasons.size > 0 || !$appForeground.get()) return
+	watchdogTimer = window.setInterval(() => {
+		if (deepSleepMode || rtPauseReasons.size > 0 || !$appForeground.get()) {
+			stopWatchdog()
+			return
+		}
+		const hasUp = Object.keys($upSystems.get()).length > 0
+		const stale = lastRtMessageAt > 0 && performance.now() - lastRtMessageAt > STALE_THRESHOLD_MS
+		const missingStream = !hasUp || rtUnsubs.size === 0
+		if (stale || missingStream) {
+			void forceReconnect()
+		}
+	}, WATCHDOG_INTERVAL_MS)
+}
+
+/** Tear down dead SSE state, silently re-auth, refresh systems, and resubscribe cleanly */
+export async function forceReconnect() {
+	if (reconnecting || deepSleepMode || !$appForeground.get()) return
+	reconnecting = true
+	const gen = ++streamGen
+	lastRtMessageAt = performance.now()
+	try {
+		stopRealtimeMetrics()
+		unsub = unsub?.()
+		await pb.realtime.unsubscribe().catch(() => {})
+		if (gen !== streamGen || deepSleepMode || !$appForeground.get()) return
+		await pb
+			.collection("users")
+			.authRefresh({ requestKey: null })
+			.catch(() => {})
+		if (gen !== streamGen || deepSleepMode || !$appForeground.get()) return
+		await refresh()
+		if (gen !== streamGen || deepSleepMode || !$appForeground.get()) return
+		await subscribe()
+	} finally {
+		if (gen === streamGen) {
+			reconnecting = false
+		}
+	}
+}
 
 /** Pause 1s rt_metrics stream for a specific reason (e.g. "desk-dimmed", "settings") without clobbering others */
 export function setRealtimePaused(reason: string, paused: boolean) {
@@ -46,22 +102,33 @@ export function setRealtimeLowPower(enabled: boolean, blackout = false) {
 	if (enabled) rtPauseReasons.add("desk-dimmed")
 	else rtPauseReasons.delete("desk-dimmed")
 	deepSleepMode = blackout
+	const gen = ++streamGen
 
 	if (blackout) {
 		// Full Wi-Fi radio sleep during pure #000000 OLED blackout: zero open SSE sockets
+		reconnecting = false
 		unsubscribe()
 		pb.realtime.unsubscribe().catch(() => {})
 		return
 	}
 	if (changedSleep && !blackout && $appForeground.get()) {
-		// Re-open systems + rt_metrics streams immediately on 1-tap wake
-		refresh().then(subscribe).catch(() => {})
+		// Re-open systems + rt_metrics streams cleanly on 1-tap wake without racing prior unsubscribe
+		reconnecting = false
+		void pb.realtime
+			.unsubscribe()
+			.catch(() => {})
+			.then(() => {
+				if (gen !== streamGen || deepSleepMode || !$appForeground.get()) return
+				return refresh().then(subscribe)
+			})
+			.catch(() => {})
 		return
 	}
 	syncRealtimeMetrics()
 }
 
 function stopRealtimeMetrics() {
+	stopWatchdog()
 	for (const fn of rtUnsubs.values()) {
 		try {
 			fn()
@@ -75,6 +142,7 @@ function syncRealtimeMetrics() {
 		stopRealtimeMetrics()
 		return
 	}
+	startWatchdog()
 	const upIds = Object.keys($upSystems.get()).slice(0, MAX_RT_SYSTEMS)
 	const desired = new Set(upIds)
 
@@ -105,6 +173,7 @@ function syncRealtimeMetrics() {
 					pve?: PveGuestStats[]
 				}) => {
 					if (!active || !data) return
+					lastRtMessageAt = performance.now()
 					// Feed the shared 300s telemetry buffer for all charts (Core, Memory, GPU, Apps, etc.)
 					if (data.stats) {
 						pushRealtimeSample(id, data)
@@ -263,6 +332,11 @@ export async function subscribe() {
 		visibilityBound = true
 		$appForeground.listen(() => syncRealtimeMetrics())
 		$upSystems.listen(() => syncRealtimeMetrics())
+		window.addEventListener("online", () => {
+			if (!deepSleepMode && $appForeground.get()) {
+				void forceReconnect()
+			}
+		})
 	}
 	syncRealtimeMetrics()
 }
