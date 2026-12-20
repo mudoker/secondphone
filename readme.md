@@ -21,7 +21,7 @@ Self-hosted over local Wi-Fi as a containerized Go + React **PWA** using **~20 M
   <a href="#3-stage-oled-screen--battery-protection">OLED Protection</a> ·
   <a href="#circular-swipe-cockpit-9-views">Views</a> ·
   <a href="#cross-platform-telemetry-linux-macos--windows-strategy-pattern">Cross-Platform</a> ·
-  <a href="#quick-start-with-docker-fish">Quick Start</a> ·
+  <a href="#installation">Installation</a> ·
   <a href="#faq">FAQ</a>
 </p>
 
@@ -111,44 +111,147 @@ Platform-specific host telemetry is isolated behind the `telemetry.Strategy` int
 
 ---
 
-## Quick Start with Docker (`fish`)
+## Installation
+
+### Prerequisites
+
+| Method | Requirements | Best For |
+| :--- | :--- | :--- |
+| **Docker Compose (Recommended)** | Docker Engine 24+ & Compose v2 | Linux hosts (auto-starts Hub + Agent with ~20 MB RAM cap) |
+| **Native Build** | Go `1.27+`, Bun (or Node `20+`) | macOS, Windows, or bare-metal Linux without Docker |
+
+### 1. Clone & Configure (`.env`)
 
 ```fish
-# 1. Configure local .env
+git clone https://github.com/mudoker/secondphone.git
+cd secondphone
 cp .env.example .env
-
-# 2. Build and start Hub + Local Agent containers
-docker compose up -d --build
-
-# 3. Check container health and logs
-docker compose ps
-docker compose logs -f
 ```
 
-### Container Lifecycle (`fish`)
+| Variable | Default | Description |
+| :--- | :---: | :--- |
+| `HUB_HOST` | `0.0.0.0` | Interface the web hub binds to (`0.0.0.0` allows LAN access) |
+| `HUB_PORT` | `8090` | HTTP port for `/desk` StandBy view and admin API |
+| `SYSTEM_NAME` | Host OS name | Label displayed for the auto-registered host |
+| `AGENT_HOST` | `127.0.0.1` | Address the local telemetry agent listens on |
+| `AGENT_PORT` | `45876` | SSH telemetry port between hub and agent |
+
+### 2. Start the Host Stack
+
+#### Option A — Docker Compose (Recommended · Linux)
 
 ```fish
-# Restart after updating .env
-docker compose up -d
+# Build and start Hub + Local Agent containers in the background
+docker compose up -d --build
 
-# Stop and remove containers (preserves ./beszel_data)
-docker compose down
+# Verify both containers are healthy
+docker compose ps
 
-# Check live RAM footprint
+# Check live RAM footprint (~20 MB combined)
 docker stats --no-stream second-phone-hub second-phone-agent
 ```
 
-### Native macOS & Windows Agents (`fish`)
+> **Non-NVIDIA hosts:** `docker-compose.yml` mounts `/usr/lib/libnvidia-ml.so.1` and `/dev/nvidia*` for NVIDIA NVML telemetry. If your host uses AMD or Intel graphics only, remove those lines from the `agent` service before running `docker compose up -d --build`.
+
+**Everyday Container Lifecycle (`fish`):**
 
 ```fish
-# Build macOS agent (Apple Silicon or Intel)
-env GOOS=darwin GOARCH=arm64 go build -o build/second-phone-agent_darwin_arm64 ./internal/cmd/agent
+# Follow live logs
+docker compose logs -f
 
-# Build Windows agent (requires .NET SDK for optional LHM hardware sensors)
-make OS=windows ARCH=amd64 build-agent
+# Apply .env changes
+docker compose up -d
+
+# Update to the latest commit
+git pull
+docker compose up -d --build
+
+# Stop containers (preserves ./beszel_data)
+docker compose down
 ```
 
-Open `http://<your-lan-ip>:8090/desk` in any browser on your spare phone, tablet, or secondary screen (same Wi-Fi) → **Add to Home Screen / Install App** for fullscreen PWA mode → tap once on the Clock to arm keep-awake.
+<details>
+<summary><strong>Option B — Native macOS (Apple Silicon & Intel)</strong></summary>
+
+```fish
+# 1. Build Hub (embeds web UI) and native macOS agent
+make build
+
+# 2. Start the Hub in the background
+set -lx GOMEMLIMIT 64MiB
+./build/beszel_darwin_(go env GOARCH) serve --http 0.0.0.0:8090 --dir ./beszel_data &
+
+# 3. Fetch the Hub's public key and launch the macOS agent
+set -l pub_key (curl -sf http://127.0.0.1:8090/api/beszel/info | sed -n 's/.*"key":"\([^"]*\)".*/\1/p')
+set -lx GOMEMLIMIT 48MiB
+set -lx KEY "$pub_key"
+set -lx LISTEN 127.0.0.1:45876
+./build/beszel-agent_darwin_(go env GOARCH)
+```
+
+- Docker Desktop VM totals are automatically ignored so real Mac CPU, RAM, disk, and swap metrics are reported.
+- Fan RPMs are read via `ioreg` (`AppleSMCFan`) when present (gracefully omitted on fanless Macs).
+- For Apple Silicon GPU power metrics, install [`macmon`](https://github.com/vladkens/macmon) or run the agent with `sudo` for `powermetrics`.
+
+</details>
+
+<details>
+<summary><strong>Option C — Native Windows (PowerShell)</strong></summary>
+
+```powershell
+# 1. Build Hub (embeds web UI) and Windows agent (.NET SDK required for optional LHM sensors)
+make OS=windows ARCH=amd64 build
+
+# 2. Start the Hub in a terminal (or background job)
+$env:GOMEMLIMIT = "64MiB"
+Start-Process .\build\beszel_windows_amd64.exe -ArgumentList "serve --http 0.0.0.0:8090 --dir .\beszel_data"
+
+# 3. Fetch the Hub's public key and launch the Windows agent
+$info = Invoke-RestMethod http://127.0.0.1:8090/api/beszel/info
+$env:GOMEMLIMIT = "48MiB"
+$env:KEY = $info.key
+$env:LISTEN = "127.0.0.1:45876"
+# Optional: enable LibreHardwareMonitor fan/temperature sensors (requires Administrator)
+# $env:LHM = "true"
+.\build\beszel-agent_windows_amd64.exe
+```
+
+- Load Average is synthesized cleanly as a smooth `1m / 5m / 15m` EWMA from CPU utilization × logical threads.
+- Docker Desktop VM totals are automatically ignored in favor of real Windows host metrics and pagefile swap.
+
+</details>
+
+### 3. Connect Any Device (PWA Setup)
+
+1. **Find your host's local LAN IP:**
+
+   | Host OS | Command |
+   | :--- | :--- |
+   | **Linux** (`fish`) | `ip -4 -brief addr show \| awk '$1 != "lo" && $2 == "UP" { split($3, a, "/"); print a[1]; exit }'` |
+   | **macOS** | `ipconfig getifaddr en0` |
+   | **Windows** (PowerShell) | `(Get-NetIPAddress -AddressFamily IPv4 -InterfaceAlias "Wi-Fi*","Ethernet*").IPAddress` |
+
+2. **Open on your secondary screen** (same Wi-Fi / LAN):
+   `http://<your-lan-ip>:8090/desk`
+
+3. **Install as a fullscreen PWA:**
+   - **Mobile browsers:** Share / Menu → **Add to Home Screen** (or **Install App**).
+   - **Desktop / tablet browsers:** Click the **Install** icon in the address bar.
+
+4. **Quick controls:**
+   - **Tap once** on the Clock to arm Always-On Display (prevents screen lock).
+   - **Triple-tap** the clock background (or tap the **AOD badge**) to toggle AOD on/off.
+   - **Tap the Calendar icon** in the top bar (or the collapse icon in the calendar header) to hide the calendar and center the timepiece.
+   - **Swipe left/right** anywhere to glide across all 9 views; tap the floating **Clock FAB** to jump straight back to `/desk`.
+
+### 4. Troubleshooting
+
+| Symptom | Fix |
+| :--- | :--- |
+| Cannot open `http://<lan-ip>:8090/desk` from another device | Allow TCP `8090` in your firewall (`sudo ufw allow 8090/tcp`, `sudo firewall-cmd --add-port=8090/tcp --permanent && sudo firewall-cmd --reload`, or Windows Defender Inbound Rule). |
+| Docker fails on `/dev/nvidia0` or `libnvidia-ml.so.1` | Remove the NVIDIA volume & `devices:` entries in `docker-compose.yml` on non-NVIDIA hosts, then run `docker compose up -d --build`. |
+| Host shows `offline` on `/desk` or Admin | Confirm the agent is running (`docker compose logs -f agent`), `HUB_PORT` matches `8090`, and port `45876` is listening on `AGENT_HOST`. |
+| Want a fresh local database | Stop the stack (`docker compose down`), remove `./beszel_data`, and start again (`docker compose up -d`). |
 
 ---
 
