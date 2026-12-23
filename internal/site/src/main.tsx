@@ -81,9 +81,9 @@ const PageFrame = memo(function PageFrame({ layoutWidth, children }: { layoutWid
 	return (
 		<div
 			style={{ "--container": `${layoutWidth}px` } as React.CSSProperties}
-			className="flex h-dvh w-screen flex-col overflow-hidden bg-background pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.35rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]"
+			className="flex h-dvh w-screen flex-col overflow-hidden bg-background pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-[max(0.75rem,calc(env(safe-area-inset-bottom,0px)+0.35rem))] pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))]"
 		>
-			<div className="container flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain scrollbar-hide">
+			<div className="container flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto overscroll-contain px-0 scrollbar-hide">
 				<Suspense>{children}</Suspense>
 			</div>
 		</div>

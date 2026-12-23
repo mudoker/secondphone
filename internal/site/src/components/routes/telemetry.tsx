@@ -363,7 +363,7 @@ const TelemetryDeck = memo(function TelemetryDeck({
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col gap-2.5 py-0.5">
 			{/* Single-row swipe-native cockpit header */}
-			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] pb-2">
+			<header className="flex shrink-0 flex-col items-stretch gap-2 border-b border-white/[0.07] pb-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
 				<div className="min-w-0">
 					<div className="flex items-center gap-2">
 						<span
@@ -386,7 +386,7 @@ const TelemetryDeck = memo(function TelemetryDeck({
 				{/* Persisted segmented time-window selector (no dropdown) */}
 				<div
 					data-swipe-ignore="true"
-					className="flex shrink-0 items-center gap-0.5 rounded-full border border-white/[0.08] bg-[#08080b] p-0.5"
+					className="flex shrink-0 items-center gap-0.5 self-start rounded-full border border-white/[0.08] bg-[#08080b] p-0.5 sm:self-auto"
 				>
 					{LIVE_WINDOWS.map(({ id: winId, label }) => {
 						const active = liveWindow === winId
@@ -397,7 +397,7 @@ const TelemetryDeck = memo(function TelemetryDeck({
 								aria-pressed={active}
 								onClick={() => setLiveWindow(winId)}
 								className={cn(
-									"inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-medium tabular-nums touch-manipulation transition-[background-color,color,transform] duration-150 active:scale-95",
+									"inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-medium tabular-nums touch-manipulation transition-[background-color,color,transform] duration-150 active:scale-95 sm:px-2.5 sm:text-[11px]",
 									active
 										? "bg-white/[0.14] text-[#f5f4f0] shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]"
 										: "text-muted-foreground/60 hover:text-foreground/85"

@@ -316,7 +316,7 @@ export default memo(function Home({ active = true }: { active?: boolean }) {
 	return (
 		<div className="flex h-full min-h-0 w-full flex-col justify-between gap-3 py-1">
 			{/* Top hairline status bar */}
-			<header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.07] pb-2.5">
+			<header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] pb-2.5">
 				<div className="flex min-w-0 items-center gap-2.5">
 					<span
 						className={cn(
@@ -341,7 +341,7 @@ export default memo(function Home({ active = true }: { active?: boolean }) {
 									type="button"
 									onClick={() => setSelectedId(sys.id)}
 									className={cn(
-										"rounded-full px-2.5 py-0.5 text-[11px] font-medium touch-manipulation transition-colors",
+										"whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-medium touch-manipulation transition-colors",
 										sys.id === activeSystem.id
 											? "bg-white/[0.1] text-[#f5f4f0]"
 											: "text-muted-foreground/70 hover:text-foreground"
@@ -355,7 +355,7 @@ export default memo(function Home({ active = true }: { active?: boolean }) {
 					<button
 						type="button"
 						onClick={() => navigate(getPagePath($router, "telemetry", { section: "core" }))}
-						className="inline-flex items-center gap-1 rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 text-[11px] font-medium tracking-[0.06em] text-[#f5f4f0]/85 touch-manipulation transition-[transform,background-color] duration-150 active:scale-95 active:bg-white/[0.1]"
+						className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-white/[0.1] bg-white/[0.03] px-3 py-1 text-[11px] font-medium tracking-[0.06em] text-[#f5f4f0]/85 touch-manipulation transition-[transform,background-color] duration-150 active:scale-95 active:bg-white/[0.1]"
 					>
 						<span>Telemetry</span>
 						<ArrowUpRightIcon className="size-3 opacity-70" />
