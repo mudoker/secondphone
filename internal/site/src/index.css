@@ -325,6 +325,16 @@ a,
 	font-optical-sizing: auto;
 }
 
+.desk-surface[data-centered="true"] {
+	background-image: radial-gradient(65% 55% at 50% 48%, rgba(255, 255, 255, 0.035), transparent 72%);
+}
+
+@media (orientation: portrait) {
+	.desk-surface {
+		background-image: radial-gradient(80% 45% at 50% 46%, rgba(255, 255, 255, 0.035), transparent 72%);
+	}
+}
+
 .desk-surface[data-dimmed="true"] {
 	background-image: none;
 }
@@ -450,6 +460,17 @@ a,
 
 .desk-surface .desk-btn:active {
 	transform: scale(0.96);
+}
+
+@media (pointer: coarse) {
+	.desk-surface .desk-hit {
+		position: relative;
+	}
+	.desk-surface .desk-hit::after {
+		content: "";
+		position: absolute;
+		inset: -8px -4px;
+	}
 }
 
 @media (hover: hover) and (pointer: fine) {

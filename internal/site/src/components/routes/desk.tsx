@@ -325,7 +325,7 @@ const TelemetryStat = memo(({ label, value }: { label: string; value: number }) 
 	const clamped = Math.max(0, Math.min(100, Math.round(value)))
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
-			<div className="flex items-baseline justify-between gap-2">
+			<div className="flex items-baseline justify-between gap-1 whitespace-nowrap sm:gap-2">
 				<span className="text-[9px] font-medium uppercase tracking-[0.2em]" style={{ color: "var(--desk-muted)" }}>
 					{label}
 				</span>
@@ -641,6 +641,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 			className="desk-surface relative flex flex-col justify-between overflow-x-hidden overflow-y-auto landscape:overflow-hidden"
 			data-night={night ? "true" : "false"}
 			data-dimmed={isDimmed ? "true" : "false"}
+			data-centered={prefs.calendarCollapsed ? "true" : "false"}
 		>
 			{/* 32x32 silent-AAC baseline video loop at 1% opacity on OLED black for iOS HTTP keep-awake */}
 			{/* biome-ignore lint/a11y/useMediaCaption: silent keep-awake video for iOS display assertion */}
@@ -657,8 +658,8 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 			<div
 				className={cn(
 					"flex h-full min-h-0 w-full flex-1 flex-col justify-between",
-					"pt-[max(0.85rem,env(safe-area-inset-top))] pb-[max(0.85rem,env(safe-area-inset-bottom))]",
-					"pl-[max(1.5rem,env(safe-area-inset-left))] pr-[max(1.5rem,env(safe-area-inset-right))]"
+					"pt-[max(0.85rem,calc(env(safe-area-inset-top,0px)+0.25rem))] pb-[max(1rem,calc(env(safe-area-inset-bottom,0px)+0.5rem))]",
+					"pl-[max(1rem,env(safe-area-inset-left,0px))] pr-[max(1rem,env(safe-area-inset-right,0px))] sm:pl-[max(1.5rem,env(safe-area-inset-left,0px))] sm:pr-[max(1.5rem,env(safe-area-inset-right,0px))]"
 				)}
 				style={{
 					transform: `translate3d(${shiftX}px, ${shiftY}px, 0)`,
@@ -671,14 +672,14 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 				{/* Whisper-quiet luxury top bar — fades out completely in dimmed AOD mode */}
 				<header
 					className={cn(
-						"desk-stagger-1 flex shrink-0 items-center justify-between gap-4 transition-opacity duration-500",
+						"desk-stagger-1 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-2 transition-opacity duration-500 sm:flex-nowrap sm:gap-x-4",
 						isDimmed && "pointer-events-none opacity-0"
 					)}
 				>
-					<div className="flex items-center gap-2.5">
-						<span className="inline-flex items-center gap-2 text-[11px] font-medium tracking-[0.18em] uppercase opacity-55">
-							<ExpandIcon className="h-3.5 w-3.5 stroke-[1.75]" />
-							<span>Second Phone</span>
+					<div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+						<span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px] font-medium tracking-[0.18em] uppercase opacity-55">
+							<ExpandIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.75]" aria-hidden="true" />
+							<span className="hidden sm:inline">Second Phone</span>
 						</span>
 						<button
 							type="button"
@@ -692,7 +693,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 							}}
 							title="Tap or triple-tap screen to toggle Always-On Display"
 							className={cn(
-								"desk-btn inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] touch-manipulation",
+								"desk-btn desk-hit inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-[0.14em] touch-manipulation",
 								prefs.aodEnabled && awake
 									? "border-[#d8c39e]/35 bg-[#d8c39e]/10 text-[#d8c39e]"
 									: prefs.aodEnabled
@@ -702,7 +703,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 						>
 							<span
 								className={cn(
-									"size-1.5 rounded-full",
+									"size-1.5 shrink-0 rounded-full",
 									prefs.aodEnabled && awake
 										? "bg-[#d8c39e] shadow-[0_0_6px_rgba(216,195,158,0.8)]"
 										: prefs.aodEnabled
@@ -710,11 +711,11 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 											: "border border-white/35 bg-transparent"
 								)}
 							/>
-							<span>{!prefs.aodEnabled ? "AOD OFF" : awake ? "AOD ON" : "AOD · TAP"}</span>
+							<span className="whitespace-nowrap">{!prefs.aodEnabled ? "AOD OFF" : awake ? "AOD ON" : "AOD · TAP"}</span>
 						</button>
 						{isOffline && (
-							<span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.16em] opacity-60">
-								<WifiOffIcon className="h-3 w-3" />
+							<span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.16em] opacity-60">
+								<WifiOffIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
 								Offline
 							</span>
 						)}
@@ -722,7 +723,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 							<button
 								type="button"
 								onClick={() => navigate(getPagePath($router, "home"))}
-								className="desk-btn text-[10px] font-medium uppercase tracking-[0.16em]"
+								className="desk-btn shrink-0 whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.16em]"
 								style={{ color: "var(--desk-accent)" }}
 							>
 								· {triggeredAlertCount} Alert{triggeredAlertCount > 1 ? "s" : ""}
@@ -730,29 +731,35 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 						)}
 					</div>
 
-					<nav className="flex items-center gap-4 text-[11px] font-medium tracking-[0.12em] uppercase">
-						<button type="button" onClick={() => updatePref("hour24", !prefs.hour24)} className="desk-btn opacity-45">
+					<nav className="flex shrink-0 items-center gap-2.5 text-[11px] font-medium tracking-[0.12em] uppercase sm:gap-4">
+						<button
+							type="button"
+							onClick={() => updatePref("hour24", !prefs.hour24)}
+							className="desk-btn desk-hit shrink-0 whitespace-nowrap opacity-45"
+						>
 							{prefs.hour24 ? "24H" : "12H"}
 						</button>
 						{!night && (
 							<button
 								type="button"
 								onClick={() => updatePref("showSeconds", !prefs.showSeconds)}
-								className={cn("desk-btn", prefs.showSeconds ? "opacity-95" : "opacity-45")}
+								className={cn("desk-btn desk-hit shrink-0 whitespace-nowrap", prefs.showSeconds ? "opacity-95" : "opacity-45")}
 							>
 								Sec
 							</button>
 						)}
 						<button
 							type="button"
+							aria-label="Notes"
 							onClick={() => setNotesOpen(true)}
 							className={cn(
-								"desk-btn inline-flex items-center gap-1.5",
+								"desk-btn desk-hit inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap",
 								selectedNotes.length > 0 ? "opacity-90" : "opacity-45"
 							)}
 						>
-							<NotebookPenIcon className="h-3.5 w-3.5 stroke-[1.6]" />
-							<span>Notes{selectedNotes.length > 0 ? ` (${selectedNotes.length})` : ""}</span>
+							<NotebookPenIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
+							<span className="hidden min-[380px]:inline">Notes</span>
+							{selectedNotes.length > 0 && <span className="tabular-nums">({selectedNotes.length})</span>}
 						</button>
 						<button
 							type="button"
@@ -761,24 +768,24 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 							aria-expanded={!prefs.calendarCollapsed}
 							title={prefs.calendarCollapsed ? "Show calendar" : "Collapse calendar"}
 							className={cn(
-								"desk-btn inline-flex items-center justify-center transition-colors touch-manipulation",
+								"desk-btn desk-hit inline-flex shrink-0 items-center justify-center transition-colors touch-manipulation",
 								prefs.calendarCollapsed
 									? "rounded-full border border-[#d8c39e]/35 bg-[#d8c39e]/10 px-2 py-1 text-[#d8c39e]"
-									: "opacity-45 hover:opacity-90"
+									: "p-1 opacity-45 hover:opacity-90"
 							)}
 						>
-							<CalendarIcon className="h-3.5 w-3.5 stroke-[1.6]" />
+							<CalendarIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
 						</button>
 						<button
 							type="button"
 							onClick={() => updatePref("nightMode", !night)}
 							aria-label={night ? "Day mode" : "Night mode"}
-							className="desk-btn opacity-45"
+							className="desk-btn desk-hit shrink-0 p-1 opacity-45"
 						>
 							{night ? (
-								<SunIcon className="h-3.5 w-3.5 stroke-[1.6]" />
+								<SunIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
 							) : (
-								<MoonIcon className="h-3.5 w-3.5 stroke-[1.6]" />
+								<MoonIcon className="h-3.5 w-3.5 shrink-0 stroke-[1.6]" aria-hidden="true" />
 							)}
 						</button>
 					</nav>
@@ -788,7 +795,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 				<main
 					className={cn(
 						"grid min-h-0 flex-1 grid-cols-1 items-center py-2",
-						!prefs.calendarCollapsed && "gap-6 landscape:grid-cols-[1.28fr_1fr] md:grid-cols-[1.28fr_1fr]"
+						!prefs.calendarCollapsed && "gap-4 sm:gap-6 landscape:grid-cols-[1.28fr_1fr] md:grid-cols-[1.28fr_1fr]"
 					)}
 				>
 					{/* Left (or Centered) — Architectural Timepiece + Minimal Hairline Telemetry */}
@@ -812,8 +819,8 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 									className={cn(
 										"desk-clock font-extralight",
 										prefs.calendarCollapsed
-											? "text-[clamp(5rem,20vw,10rem)] landscape:text-[clamp(5.25rem,44dvh,11rem)]"
-											: "text-[clamp(4.5rem,17vw,9rem)] landscape:text-[clamp(4.5rem,36dvh,9.5rem)]"
+											? "text-[clamp(4.25rem,1.5rem+14vw,9.5rem)] landscape:text-[clamp(4.75rem,1.5rem+34dvh,10.5rem)]"
+											: "text-[clamp(3.75rem,1.25rem+13vw,8.5rem)] landscape:text-[clamp(4.25rem,1.25rem+28dvh,9.5rem)]"
 									)}
 								>
 									<RollingText value={timeDisplay.main} />
@@ -892,7 +899,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 											</span>
 										)}
 									</div>
-									<div className="grid grid-cols-4 gap-4 sm:gap-6">
+									<div className="grid grid-cols-2 gap-x-5 gap-y-2.5 min-[380px]:grid-cols-4 min-[380px]:gap-3 sm:gap-6">
 										<TelemetryStat label="CPU" value={activeSystem.info?.cpu ?? 0} />
 										<TelemetryStat label="RAM" value={activeSystem.info?.mp ?? 0} />
 										<TelemetryStat
@@ -935,7 +942,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 							transform: calDragX ? `translate3d(${calDragX}px, 0, 0)` : undefined,
 							transition: calDragX ? "none" : "transform 220ms var(--ease-apple-out)",
 						}}
-						className="desk-stagger-4 flex h-full min-h-0 flex-col justify-between landscape:border-l landscape:pl-6 md:border-l md:pl-6"
+						className="desk-stagger-4 flex h-full min-h-0 flex-col justify-between border-t pt-4 landscape:border-t-0 landscape:pt-0 landscape:border-l landscape:pl-6 md:border-t-0 md:pt-0 md:border-l md:pl-6"
 					>
 						<div className="mb-2 flex shrink-0 items-center justify-between gap-2">
 							<button
@@ -1071,7 +1078,7 @@ export default memo(function DeskView({ active = true }: { active?: boolean }) {
 						onClick={() => setNotesOpen(false)}
 					/>
 					<aside
-						className="desk-sheet flex h-full w-full max-w-sm flex-col justify-between border-l bg-[#070708] p-5 sm:p-6"
+						className="desk-sheet flex h-full w-full max-w-sm flex-col justify-between border-l bg-[#070708] pt-[max(1.25rem,env(safe-area-inset-top,0px))] pb-[max(1.25rem,env(safe-area-inset-bottom,0px))] pl-5 pr-[max(1.25rem,env(safe-area-inset-right,0px))] sm:pl-6"
 						style={{ borderColor: "var(--desk-hairline)" }}
 					>
 						<div
